@@ -11,6 +11,14 @@ node_modules
 dist
 dist-ssr
 *.local
+.env
+.env.*
+!.env.example
+apps/api/.next
+apps/api/coverage
+apps/api/generated
+coverage
+*.tsbuildinfo
 
 # Editor directories and files
 .vscode/*

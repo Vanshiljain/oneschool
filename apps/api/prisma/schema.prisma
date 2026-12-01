@@ -1,0 +1,292 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
+enum CampusStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum UserStatus {
+  ACTIVE
+  LOCKED
+  DISABLED
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+  REVOKED
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+}
+
+model Tenant {
+  id            String           @id @default(uuid()) @db.Uuid
+  name          String           @db.VarChar(160)
+  slug          String           @unique @db.VarChar(48)
+  status        TenantStatus     @default(ACTIVE)
+  timezone      String           @default("Asia/Kolkata") @db.VarChar(64)
+  settings      Json             @default("{}") @db.JsonB
+  deletedAt     DateTime?        @db.Timestamptz(3)
+  createdAt     DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime         @updatedAt @db.Timestamptz(3)
+  campuses      Campus[]
+  memberships   UserMembership[]
+  roles         Role[]
+  subscriptions Subscription[]
+  auditLogs     AuditLog[]
+
+  @@index([status, deletedAt])
+}
+
+model Campus {
+  id          String             @id @default(uuid()) @db.Uuid
+  tenantId    String             @db.Uuid
+  name        String             @db.VarChar(160)
+  code        String             @db.VarChar(32)
+  status      CampusStatus       @default(ACTIVE)
+  address     String?            @db.VarChar(500)
+  city        String?            @db.VarChar(120)
+  state       String?            @db.VarChar(120)
+  postalCode  String?            @db.VarChar(16)
+  deletedAt   DateTime?          @db.Timestamptz(3)
+  createdAt   DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime           @updatedAt @db.Timestamptz(3)
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  memberships MembershipCampus[]
+
+  @@unique([tenantId, code])
+  @@unique([id, tenantId])
+  @@index([tenantId, status, deletedAt])
+}
+
+model User {
+  id                String               @id @default(uuid()) @db.Uuid
+  email             String               @unique @db.VarChar(254)
+  emailVerifiedAt   DateTime?            @db.Timestamptz(3)
+  passwordHash      String               @db.VarChar(255)
+  fullName          String               @db.VarChar(160)
+  phone             String?              @db.VarChar(32)
+  status            UserStatus           @default(ACTIVE)
+  passwordChangedAt DateTime?            @db.Timestamptz(3)
+  deletedAt         DateTime?            @db.Timestamptz(3)
+  createdAt         DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime             @updatedAt @db.Timestamptz(3)
+  memberships       UserMembership[]
+  platformRoles     UserPlatformRole[]
+  sessions          Session[]
+  passwordResets    PasswordResetToken[]
+  auditLogs         AuditLog[]
+
+  @@index([status, deletedAt])
+}
+
+model UserMembership {
+  id           String             @id @default(uuid()) @db.Uuid
+  tenantId     String             @db.Uuid
+  userId       String             @db.Uuid
+  status       MembershipStatus   @default(ACTIVE)
+  joinedAt     DateTime           @default(now()) @db.Timestamptz(3)
+  createdAt    DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime           @updatedAt @db.Timestamptz(3)
+  tenant       Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user         User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  campusScopes MembershipCampus[]
+  roles        UserRole[]
+  sessions     Session[]
+
+  @@unique([tenantId, userId])
+  @@unique([id, tenantId])
+  @@index([tenantId, status])
+  @@index([userId, status])
+}
+
+model MembershipCampus {
+  tenantId     String         @db.Uuid
+  membershipId String         @db.Uuid
+  campusId     String         @db.Uuid
+  createdAt    DateTime       @default(now()) @db.Timestamptz(3)
+  membership   UserMembership @relation(fields: [membershipId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  campus       Campus         @relation(fields: [campusId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@id([tenantId, membershipId, campusId])
+  @@index([tenantId, campusId])
+}
+
+model Role {
+  id          String           @id @default(uuid()) @db.Uuid
+  tenantId    String           @db.Uuid
+  key         String           @db.VarChar(64)
+  name        String           @db.VarChar(100)
+  description String?          @db.VarChar(500)
+  isSystem    Boolean          @default(false)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @db.Timestamptz(3)
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  permissions RolePermission[]
+  members     UserRole[]
+
+  @@unique([tenantId, key])
+  @@unique([id, tenantId])
+  @@index([tenantId, isSystem])
+}
+
+model Permission {
+  id            String                   @id @default(uuid()) @db.Uuid
+  key           String                   @unique @db.VarChar(100)
+  name          String                   @db.VarChar(120)
+  module        String                   @db.VarChar(64)
+  description   String?                  @db.VarChar(500)
+  createdAt     DateTime                 @default(now()) @db.Timestamptz(3)
+  roles         RolePermission[]
+  platformRoles PlatformRolePermission[]
+}
+
+model PlatformRole {
+  id          String                   @id @default(uuid()) @db.Uuid
+  key         String                   @unique @db.VarChar(64)
+  name        String                   @db.VarChar(100)
+  description String?                  @db.VarChar(500)
+  createdAt   DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime                 @updatedAt @db.Timestamptz(3)
+  permissions PlatformRolePermission[]
+  members     UserPlatformRole[]
+}
+
+model PlatformRolePermission {
+  roleId       String       @db.Uuid
+  permissionId String       @db.Uuid
+  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
+  role         PlatformRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission   @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserPlatformRole {
+  userId    String       @db.Uuid
+  roleId    String       @db.Uuid
+  createdAt DateTime     @default(now()) @db.Timestamptz(3)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      PlatformRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+}
+
+model RolePermission {
+  tenantId     String     @db.Uuid
+  roleId       String     @db.Uuid
+  permissionId String     @db.Uuid
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  role         Role       @relation(fields: [roleId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, roleId, permissionId])
+  @@index([tenantId, permissionId])
+}
+
+model UserRole {
+  tenantId     String         @db.Uuid
+  membershipId String         @db.Uuid
+  roleId       String         @db.Uuid
+  createdAt    DateTime       @default(now()) @db.Timestamptz(3)
+  membership   UserMembership @relation(fields: [membershipId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  role         Role           @relation(fields: [roleId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@id([tenantId, membershipId, roleId])
+  @@index([tenantId, roleId])
+}
+
+model Session {
+  id           String         @id @default(uuid()) @db.Uuid
+  tokenHash    String         @unique @db.Char(64)
+  userId       String         @db.Uuid
+  tenantId     String         @db.Uuid
+  membershipId String         @db.Uuid
+  expiresAt    DateTime       @db.Timestamptz(3)
+  revokedAt    DateTime?      @db.Timestamptz(3)
+  lastSeenAt   DateTime?      @db.Timestamptz(3)
+  createdAt    DateTime       @default(now()) @db.Timestamptz(3)
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  membership   UserMembership @relation(fields: [membershipId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@index([userId, revokedAt, expiresAt])
+  @@index([tenantId, membershipId, revokedAt])
+}
+
+model PasswordResetToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  tokenHash  String    @unique @db.Char(64)
+  userId     String    @db.Uuid
+  expiresAt  DateTime  @db.Timestamptz(3)
+  consumedAt DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model SubscriptionPlan {
+  id            String         @id @default(uuid()) @db.Uuid
+  code          String         @unique @db.VarChar(48)
+  name          String         @db.VarChar(100)
+  pricePaise    BigInt         @default(0)
+  limits        Json           @default("{}") @db.JsonB
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @db.Timestamptz(3)
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id        String             @id @default(uuid()) @db.Uuid
+  tenantId  String             @db.Uuid
+  planId    String             @db.Uuid
+  status    SubscriptionStatus @default(TRIALING)
+  startsAt  DateTime           @db.Timestamptz(3)
+  endsAt    DateTime?          @db.Timestamptz(3)
+  createdAt DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime           @updatedAt @db.Timestamptz(3)
+  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  plan      SubscriptionPlan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, status, endsAt])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @db.Uuid
+  actorUserId String?  @db.Uuid
+  action      String   @db.VarChar(100)
+  entityType  String   @db.VarChar(100)
+  entityId    String?  @db.VarChar(100)
+  requestId   String?  @db.VarChar(80)
+  beforeData  Json?    @db.JsonB
+  afterData   Json?    @db.JsonB
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  actor       User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, entityType, entityId])
+  @@index([actorUserId, createdAt])
+}

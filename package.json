@@ -3,10 +3,25 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "workspaces": [
+    "apps/api"
+  ],
+  "overrides": {
+    "effect": "3.22.1"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "api:dev": "npm run dev --workspace @oneschool/api",
+    "api:build": "npm run build --workspace @oneschool/api",
+    "api:start": "npm run start --workspace @oneschool/api",
+    "api:test": "npm test --workspace @oneschool/api",
+    "api:typecheck": "npm run typecheck --workspace @oneschool/api",
+    "api:db:generate": "npm run db:generate --workspace @oneschool/api",
+    "api:db:migrate": "npm run db:migrate --workspace @oneschool/api",
+    "api:db:migrate:deploy": "npm run db:migrate:deploy --workspace @oneschool/api",
+    "api:db:seed": "npm run db:seed --workspace @oneschool/api"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

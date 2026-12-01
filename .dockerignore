@@ -1,0 +1,10 @@
+.git
+.env
+.env.*
+!.env.example
+node_modules
+dist
+dist-ssr
+apps/api/.next
+apps/api/node_modules
+coverage
