@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ChevronRight, Download, IndianRupee, MessageSquare, Phone, Plus, Users, X } from 'lucide-react'
+import { ChevronRight, Download, IndianRupee, MessageSquare, Phone, Plus, Smartphone, Users, X } from 'lucide-react'
 import { Avatar, Badge, Button, Drawer, Empty, Field, HBars, Meter, Modal, PageHead, Pager, SearchInput, Sparkline, Tabs } from '../components/ui'
 import {
   GRADES, SECTIONS, classKey, downloadCSV, feeStatus, feeTone, fmtDate, hash01, markFor, outstanding, overdueDays, riskOf, riskTone, rupees,
@@ -140,6 +140,7 @@ function StudentDrawer({ student: s, onClose }: { student: Student; onClose: () 
           {modules.on('fees') && due > 0 && <Button variant="primary" size="sm" icon={<IndianRupee size={14} />} onClick={() => navigate(`/fees?collect=${s.id}`)}>Collect fee</Button>}
           {modules.on('communication') && <Button size="sm" icon={<MessageSquare size={14} />} onClick={() => navigate(`/messages?student=${s.id}`)}>Message parent</Button>}
           <a className="btn btn-sm" href={`tel:+91${s.phone.replace(/\s/g, '')}`}><Phone size={14} />Call {s.relation.toLowerCase()}</a>
+          {modules.on('parentapp') && s.status === 'Active' && <Button size="sm" icon={<Smartphone size={14} />} onClick={() => navigate(`/parent-app?student=${s.id}`)}>See parent app</Button>}
         </div>
       </div>
       {tabs.length > 1 && <Tabs value={tab} onChange={setTab} tabs={tabs} />}

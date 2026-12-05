@@ -17,7 +17,7 @@ const ALL_KEYS = GRADES.flatMap(g => SECTIONS.map(s => `${g}-${s}`))
 const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
 
 /** Find one student by name or admission number. */
-function StudentPick({ id, onPick }: { id?: string; onPick: (id: string | undefined) => void }) {
+export function StudentPick({ id, onPick }: { id?: string; onPick: (id: string | undefined) => void }) {
   const { state } = useStore()
   const [q, setQ] = useState('')
   const student = state.students.find(s => s.id === id)

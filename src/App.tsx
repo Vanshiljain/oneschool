@@ -3,7 +3,7 @@ import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'reac
 import {
   BarChart3, Bell, Blocks, BookOpen, Briefcase, Bus, CalendarClock, CalendarDays, CalendarHeart, ClipboardCheck, ContactRound, CreditCard, DoorOpen, FileBadge, FileCheck2, GraduationCap,
   HandCoins, House, IndianRupee, LogOut, MapPin, Megaphone, Menu, MessageSquare, Moon, NotebookPen, PanelLeftClose, PanelLeftOpen, Receipt, School as SchoolIcon,
-  Search, Settings, ShieldCheck, Sparkles, Sun, UserPlus, UserRound, Users,
+  Search, Settings, ShieldCheck, Smartphone, Sparkles, Sun, UserPlus, UserRound, Users,
 } from 'lucide-react'
 import { CommandPalette, type PaletteLink } from './components/CommandPalette'
 import { Avatar, Badge, Meter, Popover } from './components/ui'
@@ -23,6 +23,7 @@ import { BillingPage, ReportsPage, SettingsPage } from './pages/Admin'
 import { ModuleOff, ModulesPage } from './pages/Modules'
 import { CertificatesPage, ExpensesPage, FrontOfficePage, HomeworkPage, LibraryPage, StaffHrPage } from './pages/Office'
 import { ConsolePage } from './pages/Console'
+import { ParentAppPage, ParentPage } from './pages/Parent'
 
 type NavItem = { to: string; label: string; icon: ReactNode; isNew?: boolean; count?: number }
 
@@ -51,7 +52,7 @@ export default function App() {
     { label: 'People', items: [{ to: '/students', label: 'Students', icon: <Users /> }, { to: '/admissions', label: 'Admissions', icon: <UserPlus />, count: followUps }, { to: '/teachers', label: 'Teachers & staff', icon: <ContactRound /> }, { to: '/staff-hr', label: 'Leave & payroll', icon: <Briefcase />, count: leaveWaiting }] },
     { label: 'Academics', items: [{ to: '/attendance', label: 'Attendance', icon: <ClipboardCheck />, count: pendingClasses }, { to: '/timetable', label: 'Timetable', icon: <CalendarDays /> }, { to: '/homework', label: 'Homework', icon: <NotebookPen />, isNew: true }, { to: '/examinations', label: 'Exams & results', icon: <FileCheck2 /> }, { to: '/library', label: 'Library', icon: <BookOpen />, count: booksLate }, { to: '/classes', label: 'Classes & subjects', icon: <GraduationCap /> }] },
     { label: 'Fees & money', items: [{ to: '/fees', label: 'Fee collection', icon: <IndianRupee />, count: overdueCount }, { to: '/payments', label: 'Payments', icon: <Receipt /> }, { to: '/expenses', label: 'Expenses', icon: <HandCoins />, isNew: true }] },
-    { label: 'Communication', items: [{ to: '/messages', label: 'Messages', icon: <MessageSquare />, isNew: true }, { to: '/announcements', label: 'Notices', icon: <Megaphone /> }, { to: '/holidays', label: 'Holidays', icon: <CalendarHeart /> }] },
+    { label: 'Communication', items: [{ to: '/messages', label: 'Messages', icon: <MessageSquare />, isNew: true }, { to: '/announcements', label: 'Notices', icon: <Megaphone /> }, { to: '/holidays', label: 'Holidays', icon: <CalendarHeart /> }, { to: '/parent-app', label: 'Parent app', icon: <Smartphone />, isNew: true }] },
     { label: 'Transport', items: [{ to: '/transport', label: 'Buses & routes', icon: <Bus /> }, { to: '/bus-tracking', label: 'Live tracking', icon: <MapPin /> }] },
     { label: 'Office', items: [{ to: '/front-office', label: 'Front office', icon: <DoorOpen />, isNew: true }, { to: '/certificates', label: 'Certificates', icon: <FileBadge />, isNew: true }] },
     { label: 'School', items: [{ to: '/reports', label: 'Reports', icon: <BarChart3 /> }, { to: '/modules', label: 'Modules', icon: <Blocks /> }, { to: '/sessions', label: 'Academic sessions', icon: <CalendarClock /> }, { to: '/settings', label: 'Settings', icon: <Settings /> }, { to: '/billing', label: 'Plan & billing', icon: <CreditCard /> }] },
@@ -68,12 +69,14 @@ export default function App() {
     return () => window.removeEventListener('keydown', fn)
   }, [])
   useEffect(() => { setNavOpen(false); window.scrollTo(0, 0) }, [location.pathname])
-  useEffect(() => { if (!location.pathname.startsWith('/admin')) document.title = `${current?.label ?? 'SchoolOS'} · SchoolOS` }, [current, location.pathname])
+  useEffect(() => { if (!location.pathname.startsWith('/admin') && location.pathname !== '/parent') document.title = `${current?.label ?? 'SchoolOS'} · SchoolOS` }, [current, location.pathname])
   const gate = (id: ModuleId, page: ReactNode) => (modules.on(id) ? page : <ModuleOff id={id} />)
   const toggleCollapsed = () => setCollapsed(c => { localStorage.setItem('schoolos:nav', c ? 'open' : 'collapsed'); return !c })
 
   // The SchoolOS team's own panel has its own layout, outside the school dashboard.
   if (location.pathname.startsWith('/admin')) return <ConsolePage />
+  // The parent app on its own, the way a parent opens it on a phone.
+  if (location.pathname === '/parent') return <ParentPage />
 
   return (
     <div className={`app${collapsed ? ' collapsed' : ''}${navOpen ? ' nav-open' : ''}`}>
@@ -181,6 +184,7 @@ export default function App() {
             <Route path="/messages" element={gate('communication', <MessagesPage />)} />
             <Route path="/announcements" element={gate('communication', <NoticesPage />)} />
             <Route path="/holidays" element={gate('communication', <HolidaysPage />)} />
+            <Route path="/parent-app" element={gate('parentapp', <ParentAppPage />)} />
             <Route path="/transport" element={gate('transport', <TransportPage />)} />
             <Route path="/bus-tracking" element={gate('transport', <TrackingPage />)} />
             <Route path="/reports" element={gate('insights', <ReportsPage />)} />

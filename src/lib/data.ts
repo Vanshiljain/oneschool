@@ -117,7 +117,7 @@ export type Client = {
 export const UNLIMITED = 99999
 export const DEMO_CLIENT = 'demo'
 const BASIC_MODULES = ['attendance', 'fees', 'certificates', 'frontoffice']
-const STANDARD_MODULES = [...BASIC_MODULES, 'admissions', 'timetable', 'exams', 'communication', 'homework', 'library']
+const STANDARD_MODULES = [...BASIC_MODULES, 'admissions', 'timetable', 'exams', 'communication', 'homework', 'library', 'parentapp']
 const ALL_MODULES = [...STANDARD_MODULES, 'transport', 'insights', 'hr', 'expenses']
 /** Placeholder prices and limits: the SchoolOS team changes them in the admin panel. */
 export const DEFAULT_PLANS: Plan[] = [
@@ -134,7 +134,7 @@ export function clientPrice(client: Client, plans: Plan[]) {
 }
 export const capText = (n: number) => (n >= UNLIMITED ? 'Unlimited' : num(n))
 
-export const STATE_VERSION = 10
+export const STATE_VERSION = 11
 export const SCHOOL = { name: 'Delhi Public School', campus: 'Demo Campus', city: 'New Delhi', session: '2026–27' }
 
 /* ---------- dates ---------- */
@@ -518,6 +518,8 @@ export function buildSeed(): AppState {
     ['X-A', 'Mathematics', 'Quadratic equations worksheet', 'Solve all 15 questions and show the steps.', -1, 0], ['V-A', 'EVS', 'Collect five types of leaves', 'Paste them in the scrapbook and write their names.', -3, 1],
     ['III-B', 'Hindi', 'Learn the poem on page 34', 'Be ready to recite it in class.', 0, 4], ['XI-A', 'Physics', 'Numericals on laws of motion', 'Questions 5.1 to 5.14 from the textbook.', -1, 2],
     ['X-B', 'English', 'Read chapter 6 and write a summary', 'One page, in your own words.', -4, -1], ['VII-B', 'Computer', 'Make a five-slide presentation', 'Topic: my favourite festival.', 0, 5],
+    ['VI-A', 'English', 'Spelling practice: unit 5 words', 'Write each word three times. Test on Monday.', 0, 0], ['VI-A', 'Science', 'Read chapter 7: Getting to know plants', 'Write five new words you learnt.', 0, 2],
+    ['VI-A', 'Social Science', 'Draw the map of India', 'Mark your state and its capital.', -6, -3], ['VII-A', 'Mathematics', 'Integers: exercise 1.3', 'Questions 1 to 10, in the notebook.', -1, 1],
   ] as [string, string, string, string, number, number][]).map(([key, subject, title, details, from, due], i) => ({
     id: `hw_${i + 1}`, classKey: key, subject, title, details, teacher: teacherOf(subject), assignedOn: addDays(today, from), dueOn: addDays(today, due),
   }))

@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import {
-  BookOpen, Briefcase, Bus, CalendarDays, ClipboardCheck, DoorOpen, FileBadge, FileCheck2, HandCoins, IndianRupee, MessageSquare, NotebookPen, Sparkles, UserPlus,
+  BookOpen, Briefcase, Bus, CalendarDays, ClipboardCheck, DoorOpen, FileBadge, FileCheck2, HandCoins, IndianRupee, MessageSquare, NotebookPen, Smartphone, Sparkles, UserPlus,
   type LucideIcon,
 } from 'lucide-react'
 import type { Hue } from '../components/ui'
@@ -15,7 +15,7 @@ import { useStore } from './store'
  */
 export type ModuleId =
   | 'attendance' | 'fees' | 'certificates' | 'frontoffice'
-  | 'admissions' | 'timetable' | 'exams' | 'communication' | 'homework' | 'library'
+  | 'admissions' | 'timetable' | 'exams' | 'communication' | 'homework' | 'library' | 'parentapp'
   | 'transport' | 'insights' | 'hr' | 'expenses'
 
 export type ModuleDef = {
@@ -79,6 +79,11 @@ export const MODULES: ModuleDef[] = [
     includes: ['Book catalogue', 'Issue and return in one click', 'Overdue list'],
   },
   {
+    id: 'parentapp', name: 'Parent app', icon: Smartphone, hue: 'mint', paths: ['/parent-app'],
+    tagline: 'Parents see attendance, homework, fees and notices on their phone.', replaces: 'Parents calling the office for every small thing',
+    includes: ['Today’s attendance, homework and notices for their child', 'Fee dues and receipts', 'Opens from a link, nothing to install'],
+  },
+  {
     id: 'transport', name: 'Transport', icon: Bus, hue: 'teal', paths: ['/transport', '/bus-tracking'],
     tagline: 'Manage buses and routes, and show parents where the bus is.', replaces: 'Bus lists and phone calls to drivers',
     includes: ['Buses, routes and drivers', 'Live bus tracking', 'Delay alerts to parents'],
@@ -105,7 +110,7 @@ export const CORE_INCLUDES = ['Home dashboard', 'Students', 'Teachers & staff', 
 
 /** Not built yet. Listed so the SchoolOS team and schools can see what is coming. */
 export const ROADMAP: { name: string; replaces: string }[] = [
-  { name: 'Parent mobile app', replaces: 'Parents calling the office for every small thing' },
+  { name: 'Parent app on Play Store and App Store', replaces: 'Opening the parent app from a link every time' },
   { name: 'Online fee payment (UPI and cards)', replaces: 'Parents queuing at the fee counter' },
   { name: 'Online admission form', replaces: 'Paper admission forms' },
   { name: 'Hostel', replaces: 'Room and mess registers' },
