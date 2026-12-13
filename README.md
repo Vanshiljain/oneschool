@@ -1,11 +1,11 @@
 # SchoolOS
 
-SchoolOS is a school-management product with an existing React + Vite dashboard and an independently runnable Next.js API.
+SchoolOS is a school-management product with an existing React + Vite dashboard and an independently runnable NestJS API.
 
 ## Repository layout
 
 - `src/` — existing Vite frontend. Its current dashboards still display local demo data.
-- `apps/api/` — Next.js App Router REST API, Prisma schema, PostgreSQL migrations, and seed script.
+- `apps/api/` — NestJS REST API, Prisma schema, PostgreSQL migrations, and seed script.
 - `docker-compose.yml` — local PostgreSQL and Redis services, with an optional API container.
 
 The frontend has not been moved or restyled. API-backed student, finance, attendance, and transport screens are planned for later implementation phases.
@@ -40,7 +40,7 @@ The frontend has not been moved or restyled. API-backed student, finance, attend
    npm run api:db:seed
    ```
 
-5. Start the API and existing frontend in separate terminals:
+5. Start the NestJS API and existing frontend in separate terminals:
 
    ```powershell
    npm run api:dev
@@ -48,6 +48,9 @@ The frontend has not been moved or restyled. API-backed student, finance, attend
    ```
 
 The API listens on `http://localhost:4000`; Vite uses its normal development port.
+The API is implemented with NestJS controllers and modules in `apps/api/src/`. PostgreSQL still runs in Docker Compose; it does not need to be installed separately on the host. Compose stores its data in the persistent `postgres_data` volume.
+
+The current dashboard is still demo-only: changes are saved in that browser's `localStorage` under `schoolos:demo-state`, not in PostgreSQL. The API's registration, login sessions, tenant, roles, and audit records are saved by Prisma in PostgreSQL. If Docker (or another PostgreSQL server) is not running, those API writes cannot happen. This checkout currently has no `.env`; copy `.env.example` to `.env` before starting the API and database. Restarting the database container keeps its data in the named volume; `docker compose down -v` removes that volume and its data.
 
 To run the optional API container, apply migrations and seed from the host first, then run `docker compose up -d api`. The production image runs as the non-root `node` user and omits development dependencies.
 

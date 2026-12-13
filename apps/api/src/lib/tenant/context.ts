@@ -1,4 +1,4 @@
-import type { Prisma } from '@generated/client'
+import type { Prisma } from '../../../generated/prisma/client'
 import { getPrisma } from '../prisma'
 
 export async function withTenantContext<T>(

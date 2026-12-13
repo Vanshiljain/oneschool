@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { config as loadEnv } from 'dotenv'
-import { PrismaClient } from '@generated/client'
+import { PrismaClient } from '../../generated/prisma/client'
 
 loadEnv({ path: resolve(process.cwd(), '../../.env') })
 

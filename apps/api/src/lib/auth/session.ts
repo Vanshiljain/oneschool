@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { ApiError } from '../http/api-response'
-import type { Prisma } from '@generated/client'
+import type { Prisma } from '../../../generated/prisma/client'
 
 export const SESSION_COOKIE_NAME = 'schoolos_session'
 export const SESSION_DURATION_SECONDS = 60 * 60 * 24 * 7
@@ -29,20 +29,14 @@ export function readSessionToken(request: Request) {
   }
 }
 
-export function setSessionCookie(response: Response, token: string) {
+export function createSessionCookie(token: string) {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : ''
-  response.headers.append(
-    'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DURATION_SECONDS}${secure}`,
-  )
+  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DURATION_SECONDS}${secure}`
 }
 
-export function clearSessionCookie(response: Response) {
+export function createClearedSessionCookie() {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : ''
-  response.headers.append(
-    'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`,
-  )
+  return `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`
 }
 
 export async function insertSession(

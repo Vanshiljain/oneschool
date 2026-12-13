@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { MembershipStatus, TenantStatus, UserStatus, type Prisma } from '@generated/client'
+import {
+  MembershipStatus,
+  TenantStatus,
+  UserStatus,
+  type Prisma,
+} from '../../../generated/prisma/client'
 import bcrypt from 'bcryptjs'
 import { ApiError } from '../http/api-response'
 import { getPrisma } from '../prisma'

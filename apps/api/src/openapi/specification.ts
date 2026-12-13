@@ -1,4 +1,4 @@
-const specification = {
+export const openApiSpecification = {
   openapi: '3.1.0',
   info: {
     title: 'SchoolOS API',
@@ -94,8 +94,4 @@ const specification = {
       cookieAuth: { type: 'apiKey', in: 'cookie', name: 'schoolos_session' },
     },
   },
-}
-
-export function GET() {
-  return Response.json(specification)
-}
+} as const

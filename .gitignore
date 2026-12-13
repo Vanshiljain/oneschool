@@ -14,7 +14,7 @@ dist-ssr
 .env
 .env.*
 !.env.example
-apps/api/.next
+apps/api/dist
 apps/api/coverage
 apps/api/generated
 coverage
