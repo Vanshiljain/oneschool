@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
   BarChart3, Bell, Blocks, BookOpen, Briefcase, Bus, CalendarClock, CalendarDays, CalendarHeart, ChevronDown, ClipboardCheck, ContactRound, CreditCard, DoorOpen, FileBadge, FileCheck2, GraduationCap,
-  HandCoins, House, IndianRupee, LogOut, MapPin, Megaphone, Menu, MessageSquare, Moon, NotebookPen, PanelLeftClose, PanelLeftOpen, Plus, Receipt, School as SchoolIcon,
+  ArrowLeft, HandCoins, House, IndianRupee, KeyRound, LockKeyhole, LogOut, MapPin, Megaphone, Menu, MessageSquare, Moon, NotebookPen, PanelLeftClose, PanelLeftOpen, Plus, Receipt, School as SchoolIcon,
   Search, Settings, ShieldCheck, Smartphone, Sparkles, Sun, UserPlus, UserRound, UserRoundPlus, Users,
 } from 'lucide-react'
 import { CommandPalette, type PaletteLink } from './components/CommandPalette'
-import { Avatar, Meter, Popover } from './components/ui'
-import { GRADES, SCHOOL, SECTIONS, overdueDays, timeAgo, todayISO } from './lib/data'
+import { Avatar, Button, Empty, Meter, Popover } from './components/ui'
+import { GRADES, SCHOOL, SECTIONS, overdueDays, timeAgo, todayISO, type Account } from './lib/data'
+import { accountLabel } from './lib/access'
 import { useModules, type ModuleId } from './lib/modules'
 import { PALETTES, useStore, useTheme } from './lib/store'
 import { HomePage } from './pages/Home'
@@ -24,6 +25,22 @@ import { ModuleOff, ModulesPage } from './pages/Modules'
 import { CertificatesPage, ExpensesPage, FrontOfficePage, HomeworkPage, LibraryPage, StaffHrPage } from './pages/Office'
 import { ConsolePage } from './pages/Console'
 import { ParentAppPage, ParentPage } from './pages/Parent'
+import { LoginPage } from './pages/Login'
+import { AccessPage } from './pages/Access'
+
+/** Where a login lands after signing in. */
+const landing = (a: Account) => (a.kind === 'superadmin' ? '/admin' : a.kind === 'parent' ? '/parent' : '/')
+
+/** A staff member opened a page their role does not allow. */
+function NoAccess() {
+  const navigate = useNavigate()
+  return (
+    <div className="card">
+      <Empty icon={<LockKeyhole size={22} />} title="Your role cannot open this page" body="Your school admin decides what each role can see. Ask them if you need this page for your work."
+        action={<div className="row wrap" style={{ justifyContent: 'center', marginTop: 16 }}><Button variant="primary" onClick={() => navigate('/')}>Go to Home</Button></div>} />
+    </div>
+  )
+}
 
 type NavItem = { to: string; label: string; icon: ReactNode; isNew?: boolean; count?: number }
 
@@ -36,7 +53,7 @@ function loadClosed(): string[] {
 }
 
 export default function App() {
-  const { state, actions } = useStore()
+  const { state, actions, account, role, session } = useStore()
   const { resolved, setChoice, palette: colourTheme, setPalette: setColourTheme } = useTheme()
   const modules = useModules()
   const location = useLocation()
@@ -65,7 +82,7 @@ export default function App() {
     { label: 'Communication', items: [{ to: '/messages', label: 'Messages', icon: <MessageSquare />, isNew: true }, { to: '/announcements', label: 'Notices', icon: <Megaphone /> }, { to: '/holidays', label: 'Holidays', icon: <CalendarHeart /> }, { to: '/parent-app', label: 'Parent app', icon: <Smartphone />, isNew: true }] },
     { label: 'Transport', items: [{ to: '/transport', label: 'Buses & routes', icon: <Bus /> }, { to: '/bus-tracking', label: 'Live tracking', icon: <MapPin /> }] },
     { label: 'Office', items: [{ to: '/front-office', label: 'Front office', icon: <DoorOpen />, isNew: true }, { to: '/certificates', label: 'Certificates', icon: <FileBadge />, isNew: true }] },
-    { label: 'School', items: [{ to: '/reports', label: 'Reports', icon: <BarChart3 /> }, { to: '/modules', label: 'Modules', icon: <Blocks /> }, { to: '/sessions', label: 'Academic sessions', icon: <CalendarClock /> }, { to: '/settings', label: 'Settings', icon: <Settings /> }, { to: '/billing', label: 'Plan & billing', icon: <CreditCard /> }] },
+    { label: 'School', items: [{ to: '/reports', label: 'Reports', icon: <BarChart3 /> }, { to: '/modules', label: 'Modules', icon: <Blocks /> }, { to: '/sessions', label: 'Academic sessions', icon: <CalendarClock /> }, { to: '/settings', label: 'Settings', icon: <Settings /> }, { to: '/users', label: 'Logins & permissions', icon: <KeyRound />, isNew: true }, { to: '/billing', label: 'Plan & billing', icon: <CreditCard /> }] },
   ]
   // A school only sees the modules it has switched on.
   const groups = allGroups.map(g => ({ ...g, items: g.items.filter(i => modules.pathOn(i.to)) })).filter(g => g.items.length > 0)
@@ -99,20 +116,28 @@ export default function App() {
     { to: '/messages', label: 'Message parents', sub: 'WhatsApp, SMS or the parent app', icon: <MessageSquare size={16} /> },
   ].filter(c => modules.pathOn(c.to))
   useEffect(() => { if (!location.pathname.startsWith('/admin') && location.pathname !== '/parent') document.title = `${current?.label ?? 'SchoolOS'} · SchoolOS` }, [current, location.pathname])
-  const gate = (id: ModuleId, page: ReactNode) => (modules.on(id) ? page : <ModuleOff id={id} />)
+  const gate = (id: ModuleId, page: ReactNode) => (modules.has(id) ? page : <ModuleOff id={id} />)
   const toggleCollapsed = () => setCollapsed(c => { localStorage.setItem('schoolos:nav', c ? 'open' : 'collapsed'); return !c })
+  const signOut = () => { actions.signOut(); navigate('/', { replace: true }) }
 
-  // The SchoolOS team's own panel has its own layout, outside the school dashboard.
-  if (location.pathname.startsWith('/admin')) return <ConsolePage />
+  // Nobody signed in: everyone starts at the same sign-in screen.
+  if (!account) return <LoginPage onSignedIn={a => navigate(landing(a), { replace: true })} />
+  // Parents only ever see the parent app for their own child.
+  if (account.kind === 'parent') return location.pathname === '/parent' ? <ParentPage /> : <Navigate to="/parent" replace />
+  // The SchoolOS team's own panel has its own layout, outside the school dashboard. Schools never see it.
+  if (location.pathname.startsWith('/admin')) return account.kind === 'superadmin' ? <ConsolePage /> : <Navigate to="/" replace />
+  // The SchoolOS team opens a school's dashboard from the admin panel.
+  if (account.kind === 'superadmin' && !session?.schoolId) return <Navigate to="/admin" replace />
   // The parent app on its own, the way a parent opens it on a phone.
   if (location.pathname === '/parent') return <ParentPage />
+  const isTeam = account.kind === 'superadmin'
 
   return (
     <div className={`app${collapsed ? ' collapsed' : ''}${navOpen ? ' nav-open' : ''}`}>
       <aside className="sidebar" aria-label="Main navigation">
         <div className="brand">
           <span className="brand-mark"><SchoolIcon size={16} /></span>
-          <div className="brand-text"><div className="brand-name">SchoolOS</div><div className="brand-sub">{SCHOOL.name}</div></div>
+          <div className="brand-text"><div className="brand-name">SchoolOS</div><div className="brand-sub">{modules.client.name}</div></div>
         </div>
         <nav className="nav">
           {groups.map(g => {
@@ -136,11 +161,18 @@ export default function App() {
           })}
         </nav>
         <div className="sidebar-foot">
-          <NavLink to="/billing" className="plan-card">
-            <div className="row-between small"><span className="strong">{modules.plan.name} plan</span><span className="faint num">{activeStudents} / {modules.plan.students}</span></div>
-            <div style={{ margin: '8px 0 6px' }}><Meter value={(activeStudents / modules.plan.students) * 100} thin /></div>
-            <div className="small faint">Student seats used</div>
-          </NavLink>
+          {modules.allowed('/billing') ? (
+            <NavLink to="/billing" className="plan-card">
+              <div className="row-between small"><span className="strong">{modules.plan.name} plan</span><span className="faint num">{activeStudents} / {modules.plan.students}</span></div>
+              <div style={{ margin: '8px 0 6px' }}><Meter value={(activeStudents / modules.plan.students) * 100} thin /></div>
+              <div className="small faint">Student seats used</div>
+            </NavLink>
+          ) : (
+            <div className="plan-card">
+              <div className="small"><span className="strong">{account.name}</span></div>
+              <div className="small faint">{accountLabel(account, role)}</div>
+            </div>
+          )}
           <button className="collapse-btn desktop-only" onClick={toggleCollapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
             {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}<span>Collapse</span>
           </button>
@@ -149,6 +181,12 @@ export default function App() {
       <button className="scrim" aria-label="Close menu" onClick={() => setNavOpen(false)} />
 
       <div className="main">
+        {isTeam && (
+          <div className="team-bar">
+            <ShieldCheck size={15} /><span className="grow">You are looking at <b>{modules.client.name}</b> as its school admin sees it. Signed in as the SchoolOS team.</span>
+            <button type="button" className="btn btn-sm" onClick={() => navigate('/admin')}><ArrowLeft size={14} />Back to admin panel</button>
+          </div>
+        )}
         <header className={`topbar${scrolled ? ' scrolled' : ''}`}>
           <button className="icon-btn mobile-only" onClick={() => setNavOpen(true)} aria-label="Open menu"><Menu size={18} /></button>
           <div className="crumbs"><span>{current?.group ?? 'SchoolOS'}</span><span>/</span><strong>{current?.label ?? 'Page'}</strong></div>
@@ -198,23 +236,22 @@ export default function App() {
                 </>
               )}
             </Popover>
-            <Popover trigger={toggle => <button onClick={toggle} aria-label="Account menu" style={{ border: 0, background: 'none', padding: 0, marginLeft: 4, borderRadius: '50%' }}><Avatar name="Admin Desk" size="sm" /></button>}>
+            <Popover trigger={toggle => <button onClick={toggle} aria-label="Account menu" style={{ border: 0, background: 'none', padding: 0, marginLeft: 4, borderRadius: '50%' }}><Avatar name={account.name} size="sm" /></button>}>
               {close => (
                 <>
-                  <div style={{ padding: '8px 10px 10px' }}><div className="strong">Administrator</div><div className="small faint">owner@schoolos-demo.test</div></div>
+                  <div style={{ padding: '8px 10px 10px' }}><div className="strong">{account.name}</div><div className="small faint">{account.email}</div><div className="small" style={{ marginTop: 4 }}><span className="badge tone-accent">{accountLabel(account, role)}</span> <span className="faint">{modules.client.name}</span></div></div>
                   <hr className="divider" style={{ margin: '0 0 6px' }} />
-                  <button className="menu-item" onClick={() => { close(); navigate('/settings') }}><UserRound size={15} />School profile</button>
-                  <button className="menu-item" onClick={() => { close(); navigate('/billing') }}><CreditCard size={15} />Plan & billing</button>
+                  {modules.allowed('/settings') && <button className="menu-item" onClick={() => { close(); navigate('/settings') }}><UserRound size={15} />School profile</button>}
+                  {modules.allowed('/users') && <button className="menu-item" onClick={() => { close(); navigate('/users') }}><KeyRound size={15} />Logins & permissions</button>}
+                  {modules.allowed('/billing') && <button className="menu-item" onClick={() => { close(); navigate('/billing') }}><CreditCard size={15} />Plan & billing</button>}
                   <hr className="divider" style={{ margin: '6px 0' }} />
                   <div className="eyebrow" style={{ padding: '4px 11px' }}>Colour theme</div>
                   <div className="menu-swatches" role="group" aria-label="Colour theme">
                     {PALETTES.map(p => <button key={p.id} type="button" title={p.name} aria-label={p.name} aria-pressed={colourTheme === p.id} onClick={() => setColourTheme(p.id)} style={{ background: `linear-gradient(135deg, ${p.swatch[0]} 0 50%, ${p.swatch[2]} 50% 100%)` }} />)}
                   </div>
                   <hr className="divider" style={{ margin: '0 0 6px' }} />
-                  <button className="menu-item" onClick={close}><LogOut size={15} />Sign out</button>
-                  <hr className="divider" style={{ margin: '6px 0' }} />
-                  <div className="eyebrow" style={{ padding: '4px 11px' }}>SchoolOS team</div>
-                  <button className="menu-item" onClick={() => { close(); navigate('/admin') }}><ShieldCheck size={15} />SchoolOS admin panel</button>
+                  {isTeam && <button className="menu-item" onClick={() => { close(); navigate('/admin') }}><ShieldCheck size={15} />Back to SchoolOS admin panel</button>}
+                  <button className="menu-item" onClick={() => { close(); signOut() }}><LogOut size={15} />Sign out</button>
                 </>
               )}
             </Popover>
@@ -222,7 +259,7 @@ export default function App() {
         </header>
 
         <main className="content" key={location.pathname}>
-          <Routes>
+          {!modules.allowed(location.pathname) ? <NoAccess /> : <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/insights" element={gate('insights', <InsightsPage />)} />
             <Route path="/students" element={<StudentsPage />} />
@@ -252,8 +289,9 @@ export default function App() {
             <Route path="/sessions" element={<SessionsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/billing" element={<BillingPage />} />
+            <Route path="/users" element={<AccessPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          </Routes>}
         </main>
       </div>
       {palette && <CommandPalette links={links} onClose={() => setPalette(false)} />}

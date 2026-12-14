@@ -4,7 +4,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { Hue } from '../components/ui'
-import { DEMO_CLIENT, type Client, type Plan } from './data'
+import { SCHOOL, type Client, type Plan } from './data'
+import { canOpen } from './access'
 import { useStore } from './store'
 
 /**
@@ -137,16 +138,30 @@ export const planWith = (plans: Plan[], id: ModuleId) => plans.find(p => p.modul
 /** Does this client have this module? The SchoolOS team's own switch wins over the plan. */
 export const clientHas = (client: Client, plan: Plan, id: ModuleId) => client.modules[id] ?? plan.modules.includes(id)
 
-/** Modules and plan of the school whose dashboard is open. */
+/** Modules and plan of the school whose dashboard is open, and what the signed-in login may open. */
 export function useModules() {
-  const { state, actions } = useStore()
+  const { state, actions, schoolId, account, role } = useStore()
   return useMemo(() => {
-    const client = state.clients.find(c => c.id === DEMO_CLIENT) ?? state.clients[0]
+    const client = state.clients.find(c => c.id === schoolId) ?? state.clients[0]
     const plan = planOf(state.plans, client.plan)
     const inPlan = (id: ModuleId) => plan.modules.includes(id)
-    const on = (id: ModuleId) => clientHas(client, plan, id)
-    /** True for core pages and for pages whose module the school has. */
-    const pathOn = (path: string) => { const id = moduleOfPath(path); return !id || on(id) }
-    return { client, plan, plans: state.plans, inPlan, on, pathOn, requestPlan: actions.requestPlan, count: MODULES.filter(m => on(m.id)).length }
-  }, [state.clients, state.plans, actions])
+    /** The school has this module (plan plus the SchoolOS team's switches). */
+    const has = (id: ModuleId) => clientHas(client, plan, id)
+    /** The signed-in login's role lets them open this page. */
+    const allowed = (path: string) => canOpen(account, role, path)
+    /** The school has this module and the signed-in login may use it. */
+    const on = (id: ModuleId) => has(id) && MODULES.find(m => m.id === id)!.paths.some(allowed)
+    /** True when the school has the page's module (or it is a core page) and the login may open it. */
+    const pathOn = (path: string) => { const id = moduleOfPath(path); return (!id || has(id)) && allowed(path) }
+    /** Parents see a part of the parent app when the school has the module and the school admin has not hidden it. */
+    const parentSees = (id: ModuleId) => has(id) && state.parentAccess[id] !== false
+    return { client, plan, plans: state.plans, inPlan, has, on, allowed, pathOn, parentSees, requestPlan: actions.requestPlan, count: MODULES.filter(m => has(m.id)).length }
+  }, [state.clients, state.plans, state.parentAccess, actions, schoolId, account, role])
+}
+
+/** Name and place of the school whose dashboard is open. */
+export function useSchool() {
+  const { state, schoolId } = useStore()
+  const client = state.clients.find(c => c.id === schoolId)
+  return client && client.name !== SCHOOL.name ? { ...SCHOOL, name: client.name, city: client.city, campus: 'Main Campus' } : SCHOOL
 }

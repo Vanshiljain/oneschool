@@ -3,9 +3,10 @@ import { useSearchParams } from 'react-router-dom'
 import { Banknote, BellRing, CalendarCheck, CheckCircle2, CreditCard, Download, FileText, Hourglass, IndianRupee, Plus, Printer, Receipt, Search, Send, TriangleAlert, WalletCards, X } from 'lucide-react'
 import { Avatar, Badge, Button, Card, Empty, Field, Kpi, Modal, PageHead, Pager, SearchInput, SegBar, Segmented, Tabs } from '../components/ui'
 import {
-  GRADES, PAY_MODES, SCHOOL, annualFee, classKey, downloadCSV, feeStatus, feeSummary, fmtDate, monthName, num, outstanding, overdueDays, pct, rupees,
+  GRADES, PAY_MODES, annualFee, classKey, downloadCSV, feeStatus, feeSummary, fmtDate, monthName, num, outstanding, overdueDays, pct, rupees,
   rupeesShort, timeAgo, todayISO, type Payment, type Student,
 } from '../lib/data'
+import { useSchool } from '../lib/modules'
 import { useStore, useToast } from '../lib/store'
 
 const PER = 10
@@ -135,6 +136,7 @@ export function FeesPage() {
 }
 
 function RemindModal({ ids, onClose, onSend }: { ids: string[]; onClose: () => void; onSend: (channel: string) => void }) {
+  const SCHOOL = useSchool()
   const { state } = useStore()
   const [channel, setChannel] = useState<'WhatsApp' | 'SMS' | 'WhatsApp + SMS'>('WhatsApp')
   const list = state.students.filter(s => ids.includes(s.id))
@@ -220,6 +222,7 @@ export function CollectModal({ studentId, onClose, onDone }: { studentId?: strin
 }
 
 export function ReceiptModal({ payment, onClose }: { payment: Payment; onClose: () => void }) {
+  const SCHOOL = useSchool()
   const { state } = useStore()
   const toast = useToast()
   const s = state.students.find(x => x.id === payment.studentId)

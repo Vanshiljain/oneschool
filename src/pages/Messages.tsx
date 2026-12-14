@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Megaphone, Plus, Send } from 'lucide-react'
 import { Badge, Button, Card, Empty, Field, Meter, Modal, PageHead } from '../components/ui'
-import { GRADES, ROUTES, SCHOOL, SECTIONS, classKey, fmtDate, num, outstanding, rupees, timeAgo, todayISO } from '../lib/data'
+import { GRADES, ROUTES, SECTIONS, classKey, fmtDate, num, outstanding, rupees, timeAgo, todayISO } from '../lib/data'
+import { useSchool } from '../lib/modules'
 import { useStore, useToast } from '../lib/store'
 
 const CHANNELS = ['WhatsApp', 'SMS', 'App notification'] as const
@@ -17,6 +18,7 @@ const TEMPLATES = [
 const AUDIENCES = ['All parents', 'Parents of one class', 'Parents with pending fees', 'Parents of students with low attendance', 'Parents on one bus route', 'All staff'] as const
 
 export function MessagesPage() {
+  const SCHOOL = useSchool()
   const { state, actions } = useStore()
   const toast = useToast()
   const [params, setParams] = useSearchParams()

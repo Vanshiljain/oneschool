@@ -1,21 +1,38 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   DEMO_CLIENT, STATE_VERSION, addDays, annualFee, buildSeed, classKey, monthLabel, rupees, salaryOf, todayISO,
-  type Activity, type Announcement, type AppState, type AttStatus, type Book, type Broadcast, type Certificate, type Client, type Expense, type GatePass, type Holiday, type Homework,
-  type Lead, type LeaveRequest, type Payment, type Period, type Plan, type Staff, type Student, type Tone, type Visitor,
+  type Account, type Activity, type Announcement, type AppState, type AttStatus, type Book, type Broadcast, type Certificate, type Client, type Expense, type GatePass, type Holiday, type Homework,
+  type Lead, type LeaveRequest, type Payment, type Period, type Plan, type Staff, type StaffRole, type Student, type Tone, type Visitor,
 } from './data'
 
-const KEY = 'schoolos:demo-state'
 const THEME_KEY = 'schoolos:theme'
 const PALETTE_KEY = 'schoolos:palette'
+/** SchoolOS-wide data: client schools, plans and every login. */
+const PLATFORM_KEY = 'schoolos:platform'
+/** Each school keeps its own records, so one school never sees another school's data. */
+const schoolKey = (id: string) => `schoolos:school:${id}`
+const SESSION_KEY = 'schoolos:session'
 
-function load(): AppState {
-  try {
-    const raw = localStorage.getItem(KEY)
-    if (raw) { const parsed = JSON.parse(raw) as AppState; if (parsed.version === STATE_VERSION) return parsed }
-  } catch { /* fall through to a fresh seed */ }
-  return buildSeed()
+type Platform = Pick<AppState, 'version' | 'clients' | 'plans' | 'accounts'>
+type SchoolData = Omit<AppState, 'clients' | 'plans' | 'accounts'>
+const split = (s: AppState): [Platform, SchoolData] => { const { clients, plans, accounts, ...school } = s; return [{ version: s.version, clients, plans, accounts }, school] }
+function read<T>(key: string): T | null {
+  try { const raw = localStorage.getItem(key); if (raw) { const parsed = JSON.parse(raw); if (parsed.version === STATE_VERSION) return parsed as T } } catch { /* use a fresh seed */ }
+  return null
 }
+function write(key: string, value: unknown) { try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* storage full or blocked */ } }
+/** A school opened for the first time starts with its own copy of the sample data. */
+const loadSchool = (id: string): SchoolData => read<SchoolData>(schoolKey(id)) ?? split(buildSeed())[1]
+const loadPlatform = (): Platform => read<Platform>(PLATFORM_KEY) ?? split(buildSeed())[0]
+
+/** Who is signed in. `schoolId` is the school the SchoolOS team has opened from the admin panel. */
+export type Session = { accountId: string; schoolId?: string }
+function loadSession(): Session | null { try { const raw = localStorage.getItem(SESSION_KEY); return raw ? JSON.parse(raw) as Session : null } catch { return null } }
+const schoolOf = (accounts: Account[], session: Session | null) => {
+  const acc = session ? accounts.find(a => a.id === session.accountId) : undefined
+  return (acc?.kind === 'superadmin' ? session?.schoolId : acc?.clientId) ?? DEMO_CLIENT
+}
+export type SignInResult = { ok: true; account: Account } | { ok: false; error: string }
 
 export type NewStudent = Pick<Student, 'name' | 'gender' | 'grade' | 'section' | 'guardian' | 'relation' | 'phone' | 'email' | 'dob'>
 export type NewLead = Pick<Lead, 'child' | 'guardian' | 'phone' | 'grade' | 'source' | 'note' | 'followUp'>
@@ -49,7 +66,8 @@ type Actions = {
   addExpense: (e: Omit<Expense, 'id'>) => void
   /** SchoolOS admin panel: change a client school (plan, status, module switches, price). */
   updateClient: (id: string, patch: Partial<Client>) => void
-  addClient: (c: Omit<Client, 'id' | 'since' | 'renewsOn' | 'modules'>) => void
+  /** Adds a client school and, when given, the login of its school admin. */
+  addClient: (c: Omit<Client, 'id' | 'since' | 'renewsOn' | 'modules'>, admin?: Pick<Account, 'name' | 'email' | 'password'>) => void
   /** SchoolOS admin panel: change what a plan costs and includes. */
   updatePlan: (id: string, patch: Partial<Plan>) => void
   /** School side: ask the SchoolOS team to move this school to another plan. */
@@ -58,22 +76,81 @@ type Actions = {
   dismissSetup: () => void
   logActivity: (a: Omit<Activity, 'id' | 'time'>) => void
   resetDemo: () => void
+  /* ---- logins ---- */
+  signIn: (email: string, password: string) => SignInResult
+  signOut: () => void
+  /** SchoolOS team: open a client school's dashboard, as its school admin would see it. */
+  openSchool: (clientId: string) => void
+  addAccount: (a: Omit<Account, 'id' | 'active'>) => Account
+  updateAccount: (id: string, patch: Partial<Account>) => void
+  removeAccount: (id: string) => void
+  /* ---- school admin: roles and parent access ---- */
+  addRole: (r: Omit<StaffRole, 'id' | 'custom'>) => StaffRole
+  updateRole: (id: string, patch: Partial<StaffRole>) => void
+  removeRole: (id: string) => void
+  setParentAccess: (moduleId: string, on: boolean) => void
 }
 
-const StoreCtx = createContext<{ state: AppState; actions: Actions } | null>(null)
+type StoreValue = {
+  state: AppState; actions: Actions
+  session: Session | null
+  /** The signed-in login, if any. */
+  account: Account | undefined
+  /** The staff role of the signed-in login (staff only). */
+  role: StaffRole | undefined
+  /** The client school whose dashboard is open. */
+  schoolId: string
+}
+const StoreCtx = createContext<StoreValue | null>(null)
+
+function boot() {
+  try { localStorage.removeItem('schoolos:demo-state') } catch { /* old single-school data, no longer used */ }
+  const platform = loadPlatform()
+  const session = loadSession()
+  const valid = session && platform.accounts.some(a => a.id === session.accountId) ? session : null
+  const schoolId = schoolOf(platform.accounts, valid)
+  return { state: { ...loadSchool(schoolId), ...platform } as AppState, session: valid, schoolId }
+}
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AppState>(load)
+  const [initial] = useState(boot)
+  const [state, setState] = useState<AppState>(initial.state)
+  const [session, setSessionState] = useState<Session | null>(initial.session)
+  const [schoolId, setSchoolId] = useState(initial.schoolId)
   const ref = useRef(state)
   ref.current = state
+  const sidRef = useRef(schoolId)
+  sidRef.current = schoolId
+  const sessionRef = useRef(session)
+  sessionRef.current = session
 
   useEffect(() => {
-    const t = window.setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* storage full or blocked */ } }, 250)
+    const t = window.setTimeout(() => { const [platform, school] = split(state); write(PLATFORM_KEY, platform); write(schoolKey(schoolId), school) }, 250)
     return () => window.clearTimeout(t)
-  }, [state])
+  }, [state, schoolId])
+  // Save straight away when the tab closes or reloads, so the last change is never lost.
+  useEffect(() => {
+    const flush = () => { const [platform, school] = split(ref.current); write(PLATFORM_KEY, platform); write(schoolKey(sidRef.current), school) }
+    window.addEventListener('pagehide', flush)
+    return () => window.removeEventListener('pagehide', flush)
+  }, [])
 
   const actions = useMemo<Actions>(() => {
     const now = () => new Date().toISOString()
+    const setSession = (s: Session | null) => {
+      sessionRef.current = s; setSessionState(s)
+      try { if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s)); else localStorage.removeItem(SESSION_KEY) } catch { /* ignore */ }
+    }
+    /** Saves the open school's records and loads another school's. */
+    const switchSchool = (id: string) => {
+      if (id === sidRef.current) return
+      const [platform, school] = split(ref.current)
+      write(PLATFORM_KEY, platform); write(schoolKey(sidRef.current), school)
+      const next = { ...loadSchool(id), ...platform } as AppState
+      ref.current = next; sidRef.current = id
+      setState(next); setSchoolId(id)
+    }
+    const uid = (prefix: string) => `${prefix}_${Date.now()}_${Math.round(Math.random() * 1e4)}`
     const act = (a: Omit<Activity, 'id' | 'time'>): Activity => ({ ...a, id: `a_${Date.now()}_${Math.round(Math.random() * 1e5)}`, time: now() })
     const enrol = (s: AppState, data: NewStudent): [AppState, Student] => {
       const seq = s.seq.student + 1
@@ -265,19 +342,62 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }))
       },
       updateClient(id, patch) { setState(s => ({ ...s, clients: s.clients.map(c => (c.id === id ? { ...c, ...patch } : c)) })) },
-      addClient(c) {
-        setState(s => ({ ...s, clients: [...s.clients, { ...c, id: `c_${Date.now()}`, since: todayISO(), renewsOn: todayISO().slice(0, 8) + '28', modules: {} }] }))
+      addClient(c, admin) {
+        setState(s => {
+          const id = `c_${Date.now()}`
+          const accounts = admin ? [...s.accounts, { ...admin, id: uid('acc'), kind: 'schooladmin' as const, clientId: id, active: true }] : s.accounts
+          return { ...s, accounts, clients: [...s.clients, { ...c, id, since: todayISO(), renewsOn: todayISO().slice(0, 8) + '28', modules: {} }] }
+        })
       },
       updatePlan(id, patch) { setState(s => ({ ...s, plans: s.plans.map(p => (p.id === id ? { ...p, ...patch } : p)) })) },
-      requestPlan(plan) { setState(s => ({ ...s, clients: s.clients.map(c => (c.id === DEMO_CLIENT ? { ...c, requestedPlan: plan } : c)) })) },
+      requestPlan(plan) { setState(s => ({ ...s, clients: s.clients.map(c => (c.id === sidRef.current ? { ...c, requestedPlan: plan } : c)) })) },
       readNotifications() { setState(s => ({ ...s, notifications: s.notifications.map(n => ({ ...n, read: true })) })) },
       dismissSetup() { setState(s => ({ ...s, setup: { ...s.setup, dismissed: true } })) },
       logActivity(a) { setState(s => ({ ...s, activity: [act(a), ...s.activity] })) },
-      resetDemo() { try { localStorage.removeItem(KEY) } catch { /* ignore */ } const fresh = buildSeed(); ref.current = fresh; setState(fresh) },
+      /** Resets this school's records only. Logins, plans and other schools stay as they are. */
+      resetDemo() {
+        const [platform] = split(ref.current)
+        const fresh = { ...split(buildSeed())[1], ...platform } as AppState
+        ref.current = fresh; setState(fresh)
+      },
+      signIn(email, password) {
+        const s = ref.current
+        const acc = s.accounts.find(a => a.email.toLowerCase() === email.trim().toLowerCase())
+        if (!acc || acc.password !== password) return { ok: false, error: 'That email and password do not match. Check them and try again.' }
+        if (!acc.active) return { ok: false, error: 'This login is switched off. Ask your school admin to switch it on.' }
+        const client = acc.clientId ? s.clients.find(c => c.id === acc.clientId) : undefined
+        if (acc.kind !== 'superadmin' && !client) return { ok: false, error: 'This school is no longer on SchoolOS.' }
+        if (client?.status === 'Paused') return { ok: false, error: `${client.name} is paused on SchoolOS. Please contact the SchoolOS team.` }
+        const signed = { ...acc, lastLogin: now() }
+        const next = { ...s, accounts: s.accounts.map(a => (a.id === acc.id ? signed : a)) }
+        ref.current = next; setState(next)
+        setSession({ accountId: acc.id })
+        switchSchool(acc.clientId ?? DEMO_CLIENT)
+        return { ok: true, account: signed }
+      },
+      signOut() { setSession(null) },
+      openSchool(clientId) { if (sessionRef.current) setSession({ ...sessionRef.current, schoolId: clientId }); switchSchool(clientId) },
+      addAccount(a) {
+        const acc: Account = { ...a, id: uid('acc'), active: true }
+        setState(s => ({ ...s, accounts: [...s.accounts, acc] }))
+        return acc
+      },
+      updateAccount(id, patch) { setState(s => ({ ...s, accounts: s.accounts.map(a => (a.id === id ? { ...a, ...patch } : a)) })) },
+      removeAccount(id) { setState(s => ({ ...s, accounts: s.accounts.filter(a => a.id !== id) })) },
+      addRole(r) {
+        const role: StaffRole = { ...r, id: uid('role'), custom: true }
+        setState(s => ({ ...s, roles: [...s.roles, role] }))
+        return role
+      },
+      updateRole(id, patch) { setState(s => ({ ...s, roles: s.roles.map(r => (r.id === id ? { ...r, ...patch } : r)) })) },
+      removeRole(id) { setState(s => ({ ...s, roles: s.roles.filter(r => r.id !== id) })) },
+      setParentAccess(moduleId, on) { setState(s => ({ ...s, parentAccess: { ...s.parentAccess, [moduleId]: on } })) },
     }
   }, [])
 
-  const value = useMemo(() => ({ state, actions }), [state, actions])
+  const account = session ? state.accounts.find(a => a.id === session.accountId) : undefined
+  const role = account?.kind === 'staff' ? state.roles.find(r => r.id === account.roleId) : undefined
+  const value = useMemo(() => ({ state, actions, session, account, role, schoolId }), [state, actions, session, account, role, schoolId])
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>
 }
 

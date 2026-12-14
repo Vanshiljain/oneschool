@@ -7,10 +7,10 @@ import {
 } from 'lucide-react'
 import { Button, Card, ChartTip, HBars, Kpi, Meter, Sparkline, axisTick, type Hue } from '../components/ui'
 import {
-  GRADES, LEAD_STAGES, SCHOOL, SECTIONS, annualFee, dayTotals, feeSummary, fmtLong, fmtShort, greeting, monthName, monthlyCollections, num, pct, relDay,
+  GRADES, LEAD_STAGES, SECTIONS, annualFee, dayTotals, feeSummary, fmtLong, fmtShort, greeting, monthName, monthlyCollections, num, pct, relDay,
   riskOf, rupeesShort, schoolDays, timeAgo, todayISO, type Activity, type Tone,
 } from '../lib/data'
-import { useModules } from '../lib/modules'
+import { useModules, useSchool } from '../lib/modules'
 import { useStore } from '../lib/store'
 
 const activityIcon: Record<Activity['kind'], ReactNode> = {
@@ -36,10 +36,12 @@ function Gauge({ value }: { value: number }) {
 }
 
 export function HomePage() {
-  const { state, actions } = useStore()
+  const SCHOOL = useSchool()
+  const { state, actions, account } = useStore()
   const modules = useModules()
   const navigate = useNavigate()
   const today = todayISO()
+  const firstName = account && account.kind !== 'superadmin' ? account.name.replace(/^(Dr|Mr|Mrs|Ms)\.? /, '').split(' ')[0] : 'Administrator'
   const has = { attendance: modules.on('attendance'), fees: modules.on('fees'), admissions: modules.on('admissions'), messages: modules.on('communication'), insights: modules.on('insights') }
 
   const d = useMemo(() => {
@@ -99,7 +101,7 @@ export function HomePage() {
   return (
     <>
       <div className="home-hello">
-        <div><h1>{greeting()}, <em>Administrator</em></h1><p>{fmtLong(today)} · {SCHOOL.name}, {SCHOOL.campus}</p></div>
+        <div><h1>{greeting()}, <em>{firstName}</em></h1><p>{fmtLong(today)} · {SCHOOL.name}, {SCHOOL.campus}</p></div>
         {attention.length > 0 && <span className="small muted"><span className="attn-count">{attention.length}</span>&nbsp; things need you today</span>}
       </div>
 
