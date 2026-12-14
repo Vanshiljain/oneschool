@@ -22,6 +22,21 @@ const campusId = '22222222-2222-4222-8222-222222222222'
 const demoEmail = 'owner@schoolos-demo.test'
 const demoPassword = 'SchoolOS-Demo-2026!'
 
+// One development login per school role. Every account shares demoPassword.
+const DEMO_USERS = [
+  { id: '33333333-3333-4333-8333-333333333333', email: demoEmail, fullName: 'Demo School Owner', roleKey: 'SCHOOL_OWNER' },
+  { email: 'principal@schoolos-demo.test', fullName: 'Anita Sharma (Principal)', roleKey: 'PRINCIPAL' },
+  { email: 'admin@schoolos-demo.test', fullName: 'Rahul Verma (Administrator)', roleKey: 'ADMIN' },
+  { email: 'accountant@schoolos-demo.test', fullName: 'Priya Nair (Accountant)', roleKey: 'ACCOUNTANT' },
+  { email: 'hr@schoolos-demo.test', fullName: 'Vikram Singh (HR Manager)', roleKey: 'HR_MANAGER' },
+  { email: 'teacher@schoolos-demo.test', fullName: 'Meera Iyer (Teacher)', roleKey: 'TEACHER' },
+  { email: 'transport@schoolos-demo.test', fullName: 'Arjun Rao (Transport Manager)', roleKey: 'TRANSPORT_MANAGER' },
+  { email: 'driver@schoolos-demo.test', fullName: 'Suresh Kumar (Driver)', roleKey: 'DRIVER' },
+  { email: 'attendant@schoolos-demo.test', fullName: 'Kavita Devi (Attendant)', roleKey: 'ATTENDANT' },
+  { email: 'parent@schoolos-demo.test', fullName: 'Neha Gupta (Parent)', roleKey: 'PARENT' },
+  { email: 'student@schoolos-demo.test', fullName: 'Aarav Gupta (Student)', roleKey: 'STUDENT' },
+] as const
+
 async function seed() {
   const passwordHash = await bcrypt.hash(demoPassword, 12)
 
@@ -71,34 +86,6 @@ async function seed() {
       update: { name: 'SchoolOS Demo Campus', status: 'ACTIVE', deletedAt: null },
       create: { id: campusId, tenantId, name: 'SchoolOS Demo Campus', code: 'MAIN' },
     })
-    const user = await transaction.user.upsert({
-      where: { email: demoEmail },
-      update: { fullName: 'Demo School Owner', status: 'ACTIVE', deletedAt: null },
-      create: {
-        id: '33333333-3333-4333-8333-333333333333',
-        email: demoEmail,
-        fullName: 'Demo School Owner',
-        passwordHash,
-      },
-    })
-    const membership = await transaction.userMembership.upsert({
-      where: { tenantId_userId: { tenantId, userId: user.id } },
-      update: { status: 'ACTIVE' },
-      create: { tenantId, userId: user.id },
-    })
-
-    await transaction.membershipCampus.upsert({
-      where: {
-        tenantId_membershipId_campusId: {
-          tenantId,
-          membershipId: membership.id,
-          campusId: campus.id,
-        },
-      },
-      update: {},
-      create: { tenantId, membershipId: membership.id, campusId: campus.id },
-    })
-
     await transaction.permission.createMany({
       data: PERMISSIONS.map((permission) => ({
         key: permission.key,
@@ -112,7 +99,7 @@ async function seed() {
       select: { id: true, key: true },
     })
     const permissionIdByKey = new Map(permissions.map(({ key, id }) => [key, id]))
-    let ownerRoleId: string | undefined
+    const roleIdByKey = new Map<string, string>()
 
     for (const definition of SCHOOL_ROLE_DEFINITIONS) {
       const role = await transaction.role.upsert({
@@ -133,21 +120,45 @@ async function seed() {
       if (rows.length > 0) {
         await transaction.rolePermission.createMany({ data: rows, skipDuplicates: true })
       }
-      if (definition.key === 'SCHOOL_OWNER') ownerRoleId = role.id
+      roleIdByKey.set(definition.key, role.id)
     }
 
-    if (!ownerRoleId) throw new Error('Seed failed to create the school owner role')
-    await transaction.userRole.upsert({
-      where: {
-        tenantId_membershipId_roleId: {
-          tenantId,
-          membershipId: membership.id,
-          roleId: ownerRoleId,
+    let ownerUserId: string | undefined
+    for (const demo of DEMO_USERS) {
+      const roleId = roleIdByKey.get(demo.roleKey)
+      if (!roleId) throw new Error(`Seed failed to create the ${demo.roleKey} role`)
+
+      const user = await transaction.user.upsert({
+        where: { email: demo.email },
+        update: { fullName: demo.fullName, passwordHash, status: 'ACTIVE', deletedAt: null },
+        create: {
+          id: 'id' in demo ? demo.id : randomUUID(),
+          email: demo.email,
+          fullName: demo.fullName,
+          passwordHash,
         },
-      },
-      update: {},
-      create: { tenantId, membershipId: membership.id, roleId: ownerRoleId },
-    })
+      })
+      if (demo.roleKey === 'SCHOOL_OWNER') ownerUserId = user.id
+
+      const membership = await transaction.userMembership.upsert({
+        where: { tenantId_userId: { tenantId, userId: user.id } },
+        update: { status: 'ACTIVE' },
+        create: { tenantId, userId: user.id },
+      })
+      await transaction.membershipCampus.upsert({
+        where: {
+          tenantId_membershipId_campusId: { tenantId, membershipId: membership.id, campusId: campus.id },
+        },
+        update: {},
+        create: { tenantId, membershipId: membership.id, campusId: campus.id },
+      })
+      await transaction.userRole.upsert({
+        where: { tenantId_membershipId_roleId: { tenantId, membershipId: membership.id, roleId } },
+        update: {},
+        create: { tenantId, membershipId: membership.id, roleId },
+      })
+    }
+    if (!ownerUserId) throw new Error('Seed failed to create the school owner account')
 
     const plan = await transaction.subscriptionPlan.upsert({
       where: { code: 'development' },
@@ -177,16 +188,19 @@ async function seed() {
       data: [{
         id: '55555555-5555-4555-8555-555555555555',
         tenantId,
-        actorUserId: user.id,
+        actorUserId: ownerUserId,
         action: 'DEVELOPMENT_SEED_APPLIED',
         entityType: 'Tenant',
         entityId: tenant.id,
         afterData: { campusId: campus.id },
       }],
     })
-  })
+  }, { maxWait: 10_000, timeout: 60_000 })
 
-  logger.info({ tenantSlug: 'schoolos-demo', demoEmail }, 'Development seed applied')
+  logger.info(
+    { tenantSlug: 'schoolos-demo', demoAccounts: DEMO_USERS.map(({ email }) => email) },
+    'Development seed applied',
+  )
 }
 
 seed()
