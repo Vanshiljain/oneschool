@@ -6,7 +6,7 @@ import { Badge, Button, Empty, Field, Kpi, Modal, PageHead, Popover, Tabs } from
 import { GRADES, LEAD_SOURCES, LEAD_STAGES, addDays, diffDays, fmtShort, relDay, todayISO, type Lead, type Tone } from '../lib/data'
 import { useStore, useToast, type NewLead } from '../lib/store'
 
-const STAGE_COLOR: Record<string, string> = { Enquiry: '#5b4bff', Application: '#0a8fe0', Assessment: '#8b3ff0', Offer: '#f08c0a', Enrolled: '#06966a' }
+const STAGE_COLOR: Record<string, string> = { Enquiry: '#8a8d96', Application: '#0e6a85', Assessment: '#6545bf', Offer: '#e09a33', Enrolled: '#2f9e68' }
 const STAGE_HELP: Record<string, string> = {
   Enquiry: 'Parent asked about admission', Application: 'Form filled in', Assessment: 'Interaction or test scheduled', Offer: 'Seat offered, fee pending', Enrolled: 'Admission confirmed',
 }

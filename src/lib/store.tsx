@@ -7,6 +7,7 @@ import {
 
 const KEY = 'schoolos:demo-state'
 const THEME_KEY = 'schoolos:theme'
+const PALETTE_KEY = 'schoolos:palette'
 
 function load(): AppState {
   try {
@@ -316,7 +317,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 /* ---------- theme ---------- */
 export type ThemeChoice = 'light' | 'dark' | 'system'
-const ThemeCtx = createContext<{ choice: ThemeChoice; resolved: 'light' | 'dark'; setChoice: (c: ThemeChoice) => void }>({ choice: 'system', resolved: 'light', setChoice: () => {} })
+/** Colour themes a school can pick. Each one is a set of CSS tokens in style.css under [data-palette]. */
+export const PALETTES = [
+  { id: 'midnight', name: 'Midnight & Gold', swatch: ['#0e1631', '#0e6a85', '#e8b54a'] },
+  { id: 'sapphire', name: 'Sapphire & Saffron', swatch: ['#0b1d4f', '#2251e0', '#ff9f1c'] },
+  { id: 'emerald', name: 'Emerald & Lime', swatch: ['#052e26', '#0b7a5e', '#c6f36b'] },
+  { id: 'plum', name: 'Plum & Coral', swatch: ['#2b0d35', '#a3306e', '#ff7d5c'] },
+] as const
+export type PaletteId = typeof PALETTES[number]['id']
+const isPalette = (v: string | null): v is PaletteId => PALETTES.some(p => p.id === v)
+const ThemeCtx = createContext<{ choice: ThemeChoice; resolved: 'light' | 'dark'; setChoice: (c: ThemeChoice) => void; palette: PaletteId; setPalette: (p: PaletteId) => void }>({ choice: 'system', resolved: 'light', setChoice: () => {}, palette: 'midnight', setPalette: () => {} })
 export const useTheme = () => useContext(ThemeCtx)
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -328,9 +338,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     mq.addEventListener('change', fn)
     return () => mq.removeEventListener('change', fn)
   }, [])
+  const [palette, setPaletteState] = useState<PaletteId>(() => { const v = localStorage.getItem(PALETTE_KEY); return isPalette(v) ? v : 'midnight' })
+  useEffect(() => { document.documentElement.dataset.palette = palette }, [palette])
+  const setPalette = useCallback((p: PaletteId) => { setPaletteState(p); try { localStorage.setItem(PALETTE_KEY, p) } catch { /* ignore */ } }, [])
   const resolved = choice === 'system' ? (systemDark ? 'dark' : 'light') : choice
   useEffect(() => { document.documentElement.dataset.theme = resolved }, [resolved])
   const setChoice = useCallback((c: ThemeChoice) => { setChoiceState(c); try { localStorage.setItem(THEME_KEY, c) } catch { /* ignore */ } }, [])
-  const value = useMemo(() => ({ choice, resolved, setChoice }), [choice, resolved, setChoice])
+  const value = useMemo(() => ({ choice, resolved, setChoice, palette, setPalette }), [choice, resolved, setChoice, palette, setPalette])
   return <ThemeCtx.Provider value={value}>{children}</ThemeCtx.Provider>
 }
