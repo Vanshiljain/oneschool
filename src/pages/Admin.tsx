@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Check, Download, FileSpreadsheet, Minus, RotateCcw } from 'lucide-react'
+import { Check, Download, FileSpreadsheet, KeyRound, Minus, RotateCcw } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { Badge, Button, Card, ChartTip, Field, HBars, Meter, Modal, PageHead, Segmented, Switch, Tabs, axisTick } from '../components/ui'
 import {
-  GRADES, LEAD_SOURCES, SCHOOL, SECTIONS, UNLIMITED, capText, classKey, downloadCSV, fmtDate, num, outstanding, overdueDays, rupees, todayISO, type Plan,
+  GRADES, LEAD_SOURCES, SECTIONS, UNLIMITED, capText, classKey, downloadCSV, fmtDate, num, outstanding, overdueDays, rupees, todayISO, type Plan,
 } from '../lib/data'
-import { MODULES, POPULAR_PLAN, YEARLY_MONTHS, useModules, type ModuleId } from '../lib/modules'
-import { useStore, useTheme, useToast, type ThemeChoice } from '../lib/store'
+import { MODULES, POPULAR_PLAN, YEARLY_MONTHS, useModules, type ModuleId, useSchool } from '../lib/modules'
+import { PALETTES, useStore, useTheme, useToast, type ThemeChoice } from '../lib/store'
 
 /* ================= Reports ================= */
 export function ReportsPage() {
@@ -75,12 +76,6 @@ export function ReportsPage() {
 }
 
 /* ================= Settings ================= */
-const ROLES = ['Owner', 'Principal', 'Teacher', 'Accountant', 'Front office']
-const PERMS: [string, boolean[]][] = [
-  ['See student records', [true, true, true, true, true]], ['Take attendance', [true, true, true, false, false]], ['Enter exam marks', [true, true, true, false, false]],
-  ['Collect fees and print receipts', [true, false, false, true, true]], ['Send messages to parents', [true, true, true, true, true]], ['Manage admissions', [true, true, false, false, true]],
-  ['Download reports', [true, true, false, true, false]], ['Change school settings and plan', [true, false, false, false, false]],
-]
 const ALERTS = [
   ['Tell parents when their child is absent', 'An SMS goes out as soon as attendance is saved', true],
   ['Fee reminder 3 days before the due date', 'With a link to pay online', true],
@@ -90,8 +85,10 @@ const ALERTS = [
 ] as const
 
 export function SettingsPage() {
+  const SCHOOL = useSchool()
+  const navigate = useNavigate()
   const { actions } = useStore()
-  const { choice, setChoice } = useTheme()
+  const { choice, setChoice, palette, setPalette } = useTheme()
   const toast = useToast()
   const [tab, setTab] = useState<'profile' | 'roles' | 'alerts' | 'display'>('profile')
   const [alerts, setAlerts] = useState<boolean[]>(ALERTS.map(a => a[2]))
@@ -119,14 +116,11 @@ export function SettingsPage() {
           </div>
         )}
         {tab === 'roles' && (
-          <div className="table-wrap">
-            <table className="table matrix">
-              <thead><tr><th>What they can do</th>{ROLES.map(r => <th key={r}>{r}</th>)}</tr></thead>
-              <tbody>{PERMS.map(([perm, allowed]) => (
-                <tr key={perm}><td className="strong">{perm}</td>{allowed.map((ok, i) => <td key={i} aria-label={ok ? 'Allowed' : 'Not allowed'}>{ok ? <Check size={16} style={{ color: 'var(--good)' }} /> : <Minus size={16} className="faint" />}</td>)}</tr>
-              ))}</tbody>
-            </table>
-            <div className="card-body small muted" style={{ borderTop: '1px solid var(--border)' }}>Each staff member only sees the parts of SchoolOS their role allows. Every change is recorded in the audit log.</div>
+          <div className="card-body">
+            <div className="banner tone-accent" style={{ flexWrap: 'wrap' }}>
+              <KeyRound size={16} /><span className="grow">Staff logins, roles and what parents can see are managed in <b>Logins & permissions</b>.</span>
+              <Button size="sm" variant="primary" onClick={() => navigate('/users')}>Open Logins & permissions</Button>
+            </div>
           </div>
         )}
         {tab === 'alerts' && (
@@ -145,8 +139,18 @@ export function SettingsPage() {
               <div className="grow"><div className="list-title">Appearance</div><div className="list-sub">Dark mode is easier on the eyes in the evening</div></div>
               <Segmented label="Appearance" options={Object.values(label)} value={label[choice]} onChange={v => setChoice(fromLabel(v))} />
             </div>
+            <div className="list-row" style={{ paddingTop: 16, paddingBottom: 16, flexWrap: 'wrap' }}>
+              <div className="grow" style={{ minWidth: 220 }}><div className="list-title">Colour theme</div><div className="list-sub">Pick the colours your school sees everywhere in SchoolOS</div></div>
+              <div className="swatches" role="group" aria-label="Colour theme">
+                {PALETTES.map(p => (
+                  <button key={p.id} type="button" className="swatch" aria-pressed={palette === p.id} onClick={() => { setPalette(p.id); toast(`${p.name} theme applied`) }}>
+                    <span className="swatch-dots" aria-hidden="true">{p.swatch.map(c => <i key={c} style={{ background: c }} />)}</span>{p.name}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="list-row" style={{ paddingTop: 16, paddingBottom: 16 }}>
-              <div className="grow"><div className="list-title">Reset demo data</div><div className="list-sub">Undo everything you changed and start again with fresh sample data</div></div>
+              <div className="grow"><div className="list-title">Reset demo data</div><div className="list-sub">Undo everything you changed in this school and start again with fresh sample data. Logins are kept.</div></div>
               <Button icon={<RotateCcw size={14} />} onClick={() => setConfirm(true)}>Reset</Button>
             </div>
           </div>

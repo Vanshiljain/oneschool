@@ -57,8 +57,23 @@ To run the optional API container, apply migrations and seed from the host first
 Development seed credentials:
 
 - School slug: `schoolos-demo`
-- Email: `owner@schoolos-demo.test`
-- Password: `SchoolOS-Demo-2026!`
+- Password (every account): `SchoolOS-Demo-2026!`
+
+| Role | Email |
+| --- | --- |
+| School Owner | `owner@schoolos-demo.test` |
+| Principal | `principal@schoolos-demo.test` |
+| Administrator | `admin@schoolos-demo.test` |
+| Accountant | `accountant@schoolos-demo.test` |
+| HR Manager | `hr@schoolos-demo.test` |
+| Teacher | `teacher@schoolos-demo.test` |
+| Transport Manager | `transport@schoolos-demo.test` |
+| Driver | `driver@schoolos-demo.test` |
+| Attendant | `attendant@schoolos-demo.test` |
+| Parent | `parent@schoolos-demo.test` |
+| Student | `student@schoolos-demo.test` |
+
+Login allows 10 attempts per IP every 15 minutes; restarting the API resets the counter.
 
 These credentials and all seed records are fake and must never be used in a deployed environment.
 

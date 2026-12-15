@@ -3,15 +3,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  ArrowLeft, Award, BookOpen, Bus, CalendarCheck, CalendarHeart, Check, ChevronRight, CircleCheck, Clock, ExternalLink, House, IndianRupee, Megaphone, Moon, NotebookPen, Phone, Receipt,
+  ArrowLeft, Award, LogOut, BookOpen, Bus, CalendarCheck, CalendarHeart, Check, ChevronRight, CircleCheck, Clock, ExternalLink, House, IndianRupee, Megaphone, Moon, NotebookPen, Phone, Receipt,
   Send, Smartphone, Sun, UserRoundCheck, UserRoundX, Users, Wallet, X,
 } from 'lucide-react'
-import { Badge, Button, Card, Empty, Kpi, Meter, PageHead, type Hue } from '../components/ui'
+import { Badge, Button, Card, Empty, Kpi, Meter, PageHead, Switch, type Hue } from '../components/ui'
 import {
-  SCHOOL, classKey, diffDays, fmtDate, fmtShort, hash01, initials, markFor, num, outstanding, overdueDays, parseISO, relDay, rupees, schoolDays, todayISO,
-  type AppState, type AttStatus, type Homework, type Payment, type Student, type Tone,
+  classKey, demoChildId, diffDays, fmtDate, fmtShort, hash01, initials, markFor, num, outstanding, overdueDays, parseISO, relDay, rupees, schoolDays, todayISO,
+  type AttStatus, type Homework, type Payment, type Student, type Tone,
 } from '../lib/data'
-import { MODULES, useModules, type ModuleId } from '../lib/modules'
+import { MODULES, useModules, type ModuleId, useSchool } from '../lib/modules'
 import { useStore, useTheme, useToast } from '../lib/store'
 import { StudentPick } from './Office'
 
@@ -33,28 +33,13 @@ function dueLabel(date: string, today: string) {
 /** Demo figure: about three in four families have opened the app. */
 const usesApp = (s: Student) => hash01(s.id + 'parent-app') < 0.78
 
-/** A child whose family has something to see in every part of the app: homework, a fee due, a bus. */
-export function demoChildId(state: AppState, today = todayISO()) {
-  const open = new Map<string, number>()
-  for (const h of state.homework) if (h.dueOn >= today) open.set(h.classKey, (open.get(h.classKey) ?? 0) + 1)
-  const withBook = new Set(state.issues.filter(i => !i.returnedOn).map(i => i.studentId))
-  const marked = new Set(state.submitted[today] ?? [])
-  let best = state.students[0]?.id ?? '', top = -1
-  for (const s of state.students) {
-    if (s.status !== 'Active') continue
-    const key = classKey(s)
-    const score = Math.min(open.get(key) ?? 0, 3) * 2 + (outstanding(s) > 0 ? 5 : 0) + (s.route ? 2 : 0) + (withBook.has(s.id) ? 1 : 0) + (marked.has(key) ? 1 : 0)
-    if (score > top) { best = s.id; top = score }
-  }
-  return best
-}
-
 function PhoneFrame({ children }: { children: ReactNode }) {
   return <div className="phone"><div className="phone-screen">{children}</div></div>
 }
 
 /* ================= the app a parent uses ================= */
 export function ParentApp({ studentId }: { studentId: string }) {
+  const SCHOOL = useSchool()
   const { state } = useStore()
   const modules = useModules()
   const today = todayISO()
@@ -73,7 +58,7 @@ export function ParentApp({ studentId }: { studentId: string }) {
 
   if (!s) return <div className="papp"><div className="papp-body"><p className="psub">This student is no longer in the school records.</p></div></div>
 
-  const has = modules.on
+  const has = modules.parentSees
   const key = classKey(s)
   const first = s.name.split(' ')[0]
   const due = outstanding(s)
@@ -333,6 +318,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
 }
 
 function PaySheet({ student: s, onClose }: { student: Student; onClose: () => void }) {
+  const SCHOOL = useSchool()
   const { actions } = useStore()
   const [due] = useState(() => outstanding(s))
   const [amount, setAmount] = useState(String(due))
@@ -419,6 +405,7 @@ export function ParentAppPage() {
   const [invited, setInvited] = useState(false)
   const wanted = params.get('student')
   const id = wanted && state.students.some(s => s.id === wanted) ? wanted : fallback
+  const canManage = modules.allowed('/users')
 
   const active = useMemo(() => state.students.filter(s => s.status === 'Active'), [state.students])
   const joined = useMemo(() => active.filter(usesApp).length, [active])
@@ -476,7 +463,7 @@ export function ParentAppPage() {
         </div>
 
         <div className="stack parent-b">
-          <Card title="What parents can see" subtitle="A part shows in the app only when your plan has that module." flush>
+          <Card title="What parents can see" subtitle={canManage ? 'Switch a part off to hide it from every parent. Only parts in your plan can be shown.' : 'A part shows in the app only when your plan has that module and your school admin allows it.'} flush>
             {SHOWS.map(row => {
               const m = MODULES.find(x => x.id === row.id)!
               const Icon = m.icon
@@ -484,7 +471,11 @@ export function ParentAppPage() {
                 <div className="list-row" key={row.id}>
                   <span className={`mod-icon sm hue-${m.hue}`}><Icon size={15} /></span>
                   <span className="grow"><span className="list-title" style={{ display: 'block' }}>{m.name}</span><span className="list-sub">{row.text}</span></span>
-                  {modules.on(row.id) ? <Badge tone="good" dot>Showing</Badge> : <button className="link" onClick={() => navigate('/billing')}>Not in your plan</button>}
+                  {!modules.has(row.id)
+                    ? (modules.allowed('/billing') ? <button className="link" onClick={() => navigate('/billing')}>Not in your plan</button> : <Badge>Not in plan</Badge>)
+                    : canManage
+                      ? <Switch checked={modules.parentSees(row.id)} label={`Show ${m.name} to parents`} onChange={v => { actions.setParentAccess(row.id, v); toast(`${m.name} ${v ? 'is now shown to' : 'is now hidden from'} parents`, { tone: v ? 'good' : 'warn' }) }} />
+                      : modules.parentSees(row.id) ? <Badge tone="good" dot>Showing</Badge> : <Badge tone="warn" dot>Hidden</Badge>}
                 </div>
               )
             })}
@@ -499,7 +490,7 @@ export function ParentAppPage() {
 
 /* ================= the app on its own page ================= */
 export function ParentPage() {
-  const { state } = useStore()
+  const { state, account, actions } = useStore()
   const modules = useModules()
   const { resolved, setChoice } = useTheme()
   const navigate = useNavigate()
@@ -507,18 +498,36 @@ export function ParentPage() {
   const [fallback] = useState(() => demoChildId(state))
   useEffect(() => { document.title = 'Parent app · SchoolOS' }, [])
 
-  const wanted = params.get('student')
-  const id = wanted && state.students.some(s => s.id === wanted) ? wanted : fallback
+  /* A parent only ever sees their own child. The school can preview any child. */
+  const isParent = account?.kind === 'parent'
+  const wanted = isParent ? account.studentId : params.get('student')
+  const id = wanted && state.students.some(s => s.id === wanted) ? wanted : isParent ? '' : fallback
   const child = state.students.find(s => s.id === id)
-  if (!modules.on('parentapp') || !child) return <Navigate to="/parent-app" replace />
+  const signOut = () => { actions.signOut(); navigate('/') }
+  if (isParent && (!modules.has('parentapp') || !child)) {
+    return (
+      <div className="console parent-page">
+        <header className="console-top">
+          <span className="brand-mark"><Smartphone size={17} /></span>
+          <div className="grow"><div className="brand-name">Parent app</div><div className="brand-sub">{modules.client.name}</div></div>
+          <button className="btn" onClick={signOut}><LogOut size={15} /><span className="hide-sm">Sign out</span></button>
+        </header>
+        <main className="console-body"><Empty icon={<Smartphone size={22} />} title={child ? 'The parent app is not switched on yet' : 'We could not find your child'} body={child ? 'Your school has not turned on the parent app. Please call the school office.' : 'Please ask the school office to check the student linked to your login.'} /></main>
+      </div>
+    )
+  }
+  if (!isParent && (!modules.on('parentapp') || !child)) return <Navigate to="/parent-app" replace />
+  if (!child) return null
 
   return (
     <div className="console parent-page">
       <header className="console-top">
         <span className="brand-mark"><Smartphone size={17} /></span>
-        <div className="grow"><div className="brand-name">Parent app</div><div className="brand-sub">This is what {child.guardian} sees on the phone.</div></div>
+        <div className="grow"><div className="brand-name">Parent app</div><div className="brand-sub">{isParent ? `Signed in as ${account.name} · ${modules.client.name}` : `This is what ${child.guardian} sees on the phone.`}</div></div>
         <button className="btn" onClick={() => setChoice(resolved === 'dark' ? 'light' : 'dark')} aria-label={resolved === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>{resolved === 'dark' ? <Sun size={15} /> : <Moon size={15} />}</button>
-        <button className="btn" onClick={() => navigate(`/parent-app?student=${id}`)}><ArrowLeft size={15} /><span className="hide-sm">Back to school dashboard</span></button>
+        {isParent
+          ? <button className="btn" onClick={signOut}><LogOut size={15} /><span className="hide-sm">Sign out</span></button>
+          : <button className="btn" onClick={() => navigate(`/parent-app?student=${id}`)}><ArrowLeft size={15} /><span className="hide-sm">Back to school dashboard</span></button>}
       </header>
       <main className="parent-stage"><PhoneFrame><ParentApp key={id} studentId={id} /></PhoneFrame></main>
     </div>

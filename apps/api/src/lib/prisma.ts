@@ -18,7 +18,8 @@ export function getPrisma() {
   const adapter = new PrismaPg({
     connectionString,
     max: 10,
-    connectionTimeoutMillis: 5_000,
+    // Neon's free tier suspends idle compute; the first connection can take several seconds to wake it.
+    connectionTimeoutMillis: 15_000,
   })
   globalForPrisma.prisma = new PrismaClient({
     adapter,

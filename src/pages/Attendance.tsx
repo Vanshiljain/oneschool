@@ -83,7 +83,7 @@ export function AttendancePage() {
                 <span className="roll num faint">{s.roll}</span>
                 <div className="who"><Avatar name={s.name} size="sm" /><div className="grow"><div className="who-name truncate">{s.name}</div><div className="who-sub">{LABEL[m]}{s.attendance < 75 ? ' · often absent' : ''}</div></div></div>
                 <div className="pal" role="group" aria-label={`Attendance for ${s.name}`}>
-                  {(['P', 'A', 'L'] as const).map(x => <button key={x} className={m === x ? `on-${x}` : ''} aria-pressed={m === x} title={LABEL[x]} onClick={() => setMark(s.id, x)}>{x}</button>)}
+                  {(['P', 'A', 'L'] as const).map(x => <button key={x} className={m === x ? `on-${x}` : ''} aria-pressed={m === x} aria-label={`${LABEL[x]}: ${s.name}`} title={LABEL[x]} onClick={() => setMark(s.id, x)}>{x}</button>)}
                 </div>
               </div>
             )

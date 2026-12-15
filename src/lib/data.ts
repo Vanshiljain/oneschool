@@ -88,6 +88,64 @@ export type AppState = {
   clients: Client[]
   /** The plans SchoolOS sells. The SchoolOS team can edit them in the admin panel. */
   plans: Plan[]
+  /** Every login: the SchoolOS team, school admins, staff and parents. */
+  accounts: Account[]
+  /** This school's staff roles. The school admin decides what each role can open. */
+  roles: StaffRole[]
+  /** What parents see in the parent app. A module not listed is shown. */
+  parentAccess: Record<string, boolean>
+}
+
+/**
+ * Who can sign in, and where they land.
+ * - superadmin: the SchoolOS team. Adds client schools, picks their plan and modules.
+ * - schooladmin: runs one school. Gives staff and parents their logins and decides what each role can open.
+ * - staff: sees only the parts of the dashboard their role allows.
+ * - parent: sees the parent app for their own child.
+ */
+export type AccountKind = 'superadmin' | 'schooladmin' | 'staff' | 'parent'
+export type Account = {
+  id: string; name: string; email: string
+  /** Demo only: logins live in this browser, so the password is kept as typed. */
+  password: string
+  kind: AccountKind
+  /** The school this login belongs to. Not set for the SchoolOS team. */
+  clientId?: string
+  /** Staff: the role that decides what they can open. */
+  roleId?: string
+  /** Staff: their record in Teachers & staff. */
+  staffId?: string
+  /** Parent: their child. */
+  studentId?: string
+  active: boolean
+  lastLogin?: string
+}
+/** A staff role in one school. `areas` are the parts of SchoolOS it can open (see lib/access). */
+export type StaffRole = { id: string; name: string; desc: string; areas: string[]; custom?: boolean }
+export const DEMO_PASSWORD = 'demo1234'
+export const DEFAULT_ROLES: StaffRole[] = [
+  { id: 'principal', name: 'Principal', desc: 'Sees the whole school, but cannot change logins or the plan', areas: ['students', 'admissions', 'staff', 'hr', 'attendance', 'academics', 'exams', 'library', 'fees', 'expenses', 'messages', 'transport', 'office', 'reports'] },
+  { id: 'teacher', name: 'Teacher', desc: 'Classes, attendance, homework and marks', areas: ['students', 'attendance', 'academics', 'exams', 'library', 'messages'] },
+  { id: 'accountant', name: 'Accountant', desc: 'Fees, payments, expenses and salaries', areas: ['students', 'fees', 'expenses', 'hr', 'reports'] },
+  { id: 'frontoffice', name: 'Front office', desc: 'Visitors, enquiries, certificates and buses', areas: ['students', 'admissions', 'office', 'messages', 'transport'] },
+]
+/** "Silver Oak Academy" -> "silveroak", used for demo email addresses. */
+export const schoolSlug = (name: string) => name.toLowerCase().replace(/[^a-z ]/g, '').split(' ').filter(Boolean).slice(0, 2).join('')
+
+/** A child whose family has something to see in every part of the parent app: homework, a fee due, a bus. */
+export function demoChildId(state: Pick<AppState, 'homework' | 'issues' | 'submitted' | 'students'>, today = todayISO()) {
+  const open = new Map<string, number>()
+  for (const h of state.homework) if (h.dueOn >= today) open.set(h.classKey, (open.get(h.classKey) ?? 0) + 1)
+  const withBook = new Set(state.issues.filter(i => !i.returnedOn).map(i => i.studentId))
+  const marked = new Set(state.submitted[today] ?? [])
+  let best = state.students[0]?.id ?? '', top = -1
+  for (const s of state.students) {
+    if (s.status !== 'Active') continue
+    const key = classKey(s)
+    const score = Math.min(open.get(key) ?? 0, 3) * 2 + (outstanding(s) > 0 ? 5 : 0) + (s.route ? 2 : 0) + (withBook.has(s.id) ? 1 : 0) + (marked.has(key) ? 1 : 0)
+    if (score > top) { best = s.id; top = score }
+  }
+  return best
 }
 
 /** A plan: one fixed price per school per month (never per student). */
@@ -134,7 +192,7 @@ export function clientPrice(client: Client, plans: Plan[]) {
 }
 export const capText = (n: number) => (n >= UNLIMITED ? 'Unlimited' : num(n))
 
-export const STATE_VERSION = 11
+export const STATE_VERSION = 12
 export const SCHOOL = { name: 'Delhi Public School', campus: 'Demo Campus', city: 'New Delhi', session: '2026–27' }
 
 /* ---------- dates ---------- */
@@ -558,14 +616,7 @@ export function buildSeed(): AppState {
   const allKeys = GRADES.flatMap(g => SECTIONS.map(s => `${g}-${s}`))
   const pendingKeys = ['III-B', 'VII-A', 'IX-B', 'XI-A']
 
-  return {
-    version: STATE_VERSION, students, staff, payments, leads, broadcasts, announcements, holidays, notifications, activity, buses,
-    marks: {}, submitted: { [today]: allKeys.filter(k => !pendingKeys.includes(k)) }, reminders: {},
-    setup: { dismissed: false, attendance: false, message: false, payment: false, enquiry: false },
-    seq: { student: seq, receipt, lead: leadSeq, cert: 2406, pass: 1043 },
-    books, issues, homework, certificates, leaves, visitors, gatePasses, expenses, salaryPaid: {},
-    timetables: {}, plans: DEFAULT_PLANS.map(p => ({ ...p, modules: [...p.modules], extras: [...p.extras] })),
-    clients: [
+  const clients: Client[] = [
       { id: DEMO_CLIENT, name: SCHOOL.name, city: SCHOOL.city, contact: 'Dr. Meenakshi Iyer', phone: '98110 24680', plan: 'premium', students: activeStudents.length, status: 'Active', since: addDays(today, -410), renewsOn: addDays(today, 26), modules: {} },
       { id: 'c2', name: 'Sunrise International School', city: 'Pune', contact: 'Rohit Deshmukh', phone: '98220 11873', plan: 'enterprise', students: 2850, status: 'Active', since: addDays(today, -620), renewsOn: addDays(today, 12), modules: {}, price: 24000 },
       { id: 'c3', name: 'Silver Oak Academy', city: 'Mumbai', contact: 'Farah Khan', phone: '98190 55214', plan: 'standard', students: 540, status: 'Active', since: addDays(today, -300), renewsOn: addDays(today, 18), modules: {} },
@@ -575,6 +626,27 @@ export function buildSeed(): AppState {
       { id: 'c7', name: 'Maple Leaf Public School', city: 'Udaipur', contact: 'Kavita Mehta', phone: '94141 90362', plan: 'basic', students: 260, status: 'Active', since: addDays(today, -95), renewsOn: addDays(today, 15), modules: { communication: true } },
       { id: 'c8', name: 'Bright Future Academy', city: 'Bhopal', contact: 'Imran Qureshi', phone: '98930 27745', plan: 'standard', students: 460, status: 'Paused', since: addDays(today, -340), renewsOn: addDays(today, -6), modules: {} },
       { id: 'c9', name: 'Little Scholars School', city: 'Indore', contact: 'Neha Jain', phone: '98260 13489', plan: 'basic', students: 180, status: 'Trial', since: addDays(today, -8), renewsOn: addDays(today, 6), modules: {} },
-    ],
+  ]
+  const child = demoChildId({ homework, issues, submitted: { [today]: allKeys.filter(k => !pendingKeys.includes(k)) }, students })
+  const parentOf = students.find(s => s.id === child)!
+  const staffAcc = (id: string, staffName: string, roleId: string, email: string) => ({ id, name: staffName, email, password: DEMO_PASSWORD, kind: 'staff' as const, clientId: DEMO_CLIENT, roleId, staffId: staff.find(x => x.name === staffName)?.id, active: true })
+  const accounts: Account[] = [
+    { id: 'acc_team', name: 'SchoolOS Team', email: 'team@schoolos.test', password: DEMO_PASSWORD, kind: 'superadmin', active: true },
+    ...clients.map(c => ({ id: `acc_admin_${c.id}`, name: c.contact, email: `admin@${schoolSlug(c.name)}.test`, password: DEMO_PASSWORD, kind: 'schooladmin' as const, clientId: c.id, active: true })),
+    staffAcc('acc_principal', 'Rohit Malhotra', 'principal', 'principal@delhipublic.test'),
+    staffAcc('acc_teacher', 'Arun Verma', 'teacher', 'teacher@delhipublic.test'),
+    staffAcc('acc_accountant', 'Suresh Reddy', 'accountant', 'accounts@delhipublic.test'),
+    staffAcc('acc_frontoffice', 'Anita Kapoor', 'frontoffice', 'frontoffice@delhipublic.test'),
+    { id: 'acc_parent', name: parentOf.guardian, email: 'parent@delhipublic.test', password: DEMO_PASSWORD, kind: 'parent', clientId: DEMO_CLIENT, studentId: parentOf.id, active: true },
+  ]
+
+  return {
+    version: STATE_VERSION, students, staff, payments, leads, broadcasts, announcements, holidays, notifications, activity, buses,
+    marks: {}, submitted: { [today]: allKeys.filter(k => !pendingKeys.includes(k)) }, reminders: {},
+    setup: { dismissed: false, attendance: false, message: false, payment: false, enquiry: false },
+    seq: { student: seq, receipt, lead: leadSeq, cert: 2406, pass: 1043 },
+    books, issues, homework, certificates, leaves, visitors, gatePasses, expenses, salaryPaid: {},
+    timetables: {}, plans: DEFAULT_PLANS.map(p => ({ ...p, modules: [...p.modules], extras: [...p.extras] })),
+    clients, accounts, roles: DEFAULT_ROLES.map(r => ({ ...r, areas: [...r.areas] })), parentAccess: {},
   }
 }

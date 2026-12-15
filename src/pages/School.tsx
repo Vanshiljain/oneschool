@@ -11,7 +11,7 @@ import { useModules } from '../lib/modules'
 import { useStore, useToast } from '../lib/store'
 
 const ALL_KEYS = GRADES.flatMap(g => SECTIONS.map(s => `${g}-${s}`))
-const SUBJECT_COLORS = ['#5b4bff', '#0a8fe0', '#06966a', '#f08c0a', '#e3204d', '#d62a82', '#0c8f86', '#8b3ff0']
+const SUBJECT_COLORS = ['#3347d1', '#1f78ad', '#2f9e68', '#e09a33', '#c94a3f', '#a23a75', '#12746d', '#6545bf']
 const subjectColor = (subject: string) => SUBJECT_COLORS[[...subject].reduce((a, ch) => a + ch.charCodeAt(0), 0) % SUBJECT_COLORS.length]
 
 /* ================= Staff ================= */

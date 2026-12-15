@@ -7,10 +7,10 @@ import {
 } from 'lucide-react'
 import { Button, Card, ChartTip, HBars, Kpi, Meter, Sparkline, axisTick, type Hue } from '../components/ui'
 import {
-  GRADES, LEAD_STAGES, SCHOOL, SECTIONS, annualFee, dayTotals, feeSummary, fmtLong, fmtShort, greeting, monthName, monthlyCollections, num, pct, relDay,
+  GRADES, LEAD_STAGES, SECTIONS, annualFee, dayTotals, feeSummary, fmtLong, fmtShort, greeting, monthName, monthlyCollections, num, pct, relDay,
   riskOf, rupeesShort, schoolDays, timeAgo, todayISO, type Activity, type Tone,
 } from '../lib/data'
-import { useModules } from '../lib/modules'
+import { useModules, useSchool } from '../lib/modules'
 import { useStore } from '../lib/store'
 
 const activityIcon: Record<Activity['kind'], ReactNode> = {
@@ -36,10 +36,12 @@ function Gauge({ value }: { value: number }) {
 }
 
 export function HomePage() {
-  const { state, actions } = useStore()
+  const SCHOOL = useSchool()
+  const { state, actions, account } = useStore()
   const modules = useModules()
   const navigate = useNavigate()
   const today = todayISO()
+  const firstName = account && account.kind !== 'superadmin' ? account.name.replace(/^(Dr|Mr|Mrs|Ms)\.? /, '').split(' ')[0] : 'Administrator'
   const has = { attendance: modules.on('attendance'), fees: modules.on('fees'), admissions: modules.on('admissions'), messages: modules.on('communication'), insights: modules.on('insights') }
 
   const d = useMemo(() => {
@@ -98,8 +100,9 @@ export function HomePage() {
 
   return (
     <>
-      <div className="page-head">
-        <div><h1>{greeting()}, <span className="grad-text">Administrator</span></h1><p>{fmtLong(today)} · {SCHOOL.name}, {SCHOOL.campus}</p></div>
+      <div className="home-hello">
+        <div><h1>{greeting()}, <em>{firstName}</em></h1><p>{fmtLong(today)} · {SCHOOL.name}, {SCHOOL.campus}</p></div>
+        {attention.length > 0 && <span className="small muted"><span className="attn-count">{attention.length}</span>&nbsp; things need you today</span>}
       </div>
 
       <section className="brief section" aria-label="Today at a glance">
@@ -154,8 +157,9 @@ export function HomePage() {
         ))}
       </div>
 
-      <div className={`grid section ${showSetup ? 'split' : ''}`}>
-        <Card title="Needs your attention" subtitle="The few things worth doing first today" flush>
+      <div className="home-cols section">
+      <div className="stack">
+        <Card title="Needs your attention" subtitle="The few things worth doing first today" flush action={attention.length > 0 ? <span className="attn-count">{attention.length}</span> : undefined}>
           {attention.length === 0 ? (
             <div className="empty"><div className="empty-icon"><CheckCircle2 size={22} /></div><h4>You are all caught up</h4><p>Attendance is in, fees are on track and every enquiry has a next step.</p></div>
           ) : (
@@ -170,28 +174,7 @@ export function HomePage() {
             </div>
           )}
         </Card>
-        {showSetup && (
-          <Card flush title="Getting started" subtitle={`${stepsDone} of ${steps.length} steps done`} action={<button className="icon-btn sm" onClick={actions.dismissSetup} aria-label="Hide getting started"><X size={15} /></button>}>
-            <div style={{ padding: '0 22px 12px' }}><Meter value={(stepsDone / steps.length) * 100} tone="good" thin /></div>
-            {steps.filter(s => !s.done).map(s => (
-              <button key={s.label} className="check-item" onClick={() => navigate(s.to)}>
-                <span className="check-mark"><Check size={12} strokeWidth={3} /></span>
-                <span className="list-title grow">{s.label}</span><ArrowRight size={14} className="faint" />
-              </button>
-            ))}
-            <div className="check-item done"><span className="check-mark"><Check size={12} strokeWidth={3} /></span><span className="list-sub">{stepsDone} steps already completed</span></div>
-          </Card>
-        )}
-      </div>
-
-      <div className={`grid ${has.fees ? 'cols-4' : 'cols-2'} section`}>
-        <Kpi icon={<Users size={20} />} hue="indigo" label="Students enrolled" value={num(d.active.length)} hint={`of ${num(modules.plan.students)} seats on your ${modules.plan.name} plan`} />
-        <Kpi icon={<ContactRound size={20} />} hue="sky" label="Staff present today" value={`${d.staffPresent} / ${state.staff.length}`} hint={`${state.staff.length - d.staffPresent} on leave`} />
-        {has.fees && <Kpi icon={<WalletCards size={20} />} hue="mint" label="Fees collected this session" value={rupeesShort(d.fees.paid)} hint={`${pct(d.fees.rate, 0)} of billed`} extra={<Sparkline data={d.months.slice(0, -1).map(m => m.collected)} color="var(--good-solid)" />} />}
-        {has.fees && <Kpi icon={<Hourglass size={20} />} hue="amber" label="Fees still pending" value={rupeesShort(d.fees.pending)} hint={`${rupeesShort(d.fees.dueSoon)} not yet due`} />}
-      </div>
-
-      {(has.attendance || has.fees) && <div className={`grid ${has.attendance && has.fees ? 'split' : ''} section`}>
+        {(has.attendance || has.fees) && <div className={`grid ${has.attendance && has.fees ? 'cols-2' : ''}`}>
         {has.attendance && <Card title="Attendance, last 12 school days" subtitle="Share of enrolled students present or late">
           <div className="chart">
             <ResponsiveContainer>
@@ -222,11 +205,21 @@ export function HomePage() {
           </div>
         </Card>}
       </div>}
+      </div>
 
-      <div className={`grid ${['', 'cols-2', 'cols-3'][Number(has.admissions) + Number(has.messages)]}`}>
-        {has.admissions && <Card title="Admissions pipeline" subtitle="Open enquiries by stage" action={<button className="link" onClick={() => navigate('/admissions')}>Open <ArrowRight size={13} /></button>}>
-          <HBars rows={d.funnel} />
-        </Card>}
+      <div className="home-rail">
+        {showSetup && (
+          <Card flush title="Getting started" subtitle={`${stepsDone} of ${steps.length} steps done`} action={<button className="icon-btn sm" onClick={actions.dismissSetup} aria-label="Hide getting started"><X size={15} /></button>}>
+            <div style={{ padding: '0 20px 12px' }}><Meter value={(stepsDone / steps.length) * 100} tone="good" thin /></div>
+            {steps.filter(s => !s.done).map(s => (
+              <button key={s.label} className="check-item" onClick={() => navigate(s.to)}>
+                <span className="check-mark"><Check size={12} strokeWidth={3} /></span>
+                <span className="list-title grow">{s.label}</span><ArrowRight size={14} className="faint" />
+              </button>
+            ))}
+            <div className="check-item done"><span className="check-mark"><Check size={12} strokeWidth={3} /></span><span className="list-sub">{stepsDone} steps already completed</span></div>
+          </Card>
+        )}
         {has.messages && <Card title="Coming up" subtitle="Holidays and notices" flush>
           <div className="list">
             {d.upcoming.map(h => (
@@ -254,6 +247,18 @@ export function HomePage() {
           </div>
         </Card>
       </div>
+      </div>
+
+      <div className="section-title"><h2>School at a glance</h2><p>The overall numbers for this session.</p></div>
+      <div className={`grid ${has.fees ? 'cols-4' : 'cols-2'} section`}>
+        <Kpi icon={<Users size={20} />} hue="indigo" label="Students enrolled" value={num(d.active.length)} hint={`of ${num(modules.plan.students)} seats on your ${modules.plan.name} plan`} />
+        <Kpi icon={<ContactRound size={20} />} hue="sky" label="Staff present today" value={`${d.staffPresent} / ${state.staff.length}`} hint={`${state.staff.length - d.staffPresent} on leave`} />
+        {has.fees && <Kpi icon={<WalletCards size={20} />} hue="mint" label="Fees collected this session" value={rupeesShort(d.fees.paid)} hint={`${pct(d.fees.rate, 0)} of billed`} extra={<Sparkline data={d.months.slice(0, -1).map(m => m.collected)} color="var(--good-solid)" />} />}
+        {has.fees && <Kpi icon={<Hourglass size={20} />} hue="amber" label="Fees still pending" value={rupeesShort(d.fees.pending)} hint={`${rupeesShort(d.fees.dueSoon)} not yet due`} />}
+      </div>
+      {has.admissions && <Card title="Admissions pipeline" subtitle="Open enquiries by stage" action={<button className="link" onClick={() => navigate('/admissions')}>Open admissions <ArrowRight size={13} /></button>}>
+        <HBars rows={d.funnel} />
+      </Card>}
     </>
   )
 }

@@ -2,9 +2,9 @@
    It is separate from the school dashboard and has its own page layout. */
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Bell, Building2, Check, IndianRupee, Layers, Lock, Moon, Pencil, Plus, Rocket, School, ShieldCheck, Sun, Users } from 'lucide-react'
+import { ArrowRight, Bell, Building2, Check, IndianRupee, KeyRound, Layers, Lock, LogOut, Moon, Pencil, Plus, Rocket, School, ShieldCheck, Sun, Users } from 'lucide-react'
 import { Badge, Button, Empty, Field, Kpi, Modal, PageHead, SearchInput, Switch, Tabs, Who } from '../components/ui'
-import { DEMO_CLIENT, UNLIMITED, capText, clientPrice, diffDays, fmtShort, num, relDay, rupees, rupeesShort, todayISO, type Client, type Plan, type Tone } from '../lib/data'
+import { DEMO_CLIENT, DEMO_PASSWORD, UNLIMITED, capText, clientPrice, diffDays, fmtShort, num, relDay, rupees, rupeesShort, schoolSlug, timeAgo, todayISO, type Client, type Plan, type Tone } from '../lib/data'
 import { CORE_INCLUDES, MODULES, ROADMAP, clientHas, lowerFirst, planOf, type ModuleId } from '../lib/modules'
 import { useStore, useTheme, useToast } from '../lib/store'
 
@@ -12,8 +12,17 @@ const STATUS_TONE: Record<Client['status'], Tone> = { Active: 'good', Trial: 'ac
 const priceText = (c: Client, plans: Plan[]) => (c.status === 'Trial' ? 'Free trial' : c.status === 'Paused' ? 'Paused' : rupees(clientPrice(c, plans)))
 const moduleCount = (c: Client, plan: Plan) => MODULES.filter(m => clientHas(c, plan, m.id)).length
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/** Opens a client school's dashboard the way its school admin sees it. */
+function useOpenSchool() {
+  const { actions } = useStore()
+  const navigate = useNavigate()
+  return (id: string) => { actions.openSchool(id); navigate('/') }
+}
+
 export function ConsolePage() {
-  const { state } = useStore()
+  const { state, actions, account } = useStore()
   const { resolved, setChoice } = useTheme()
   const navigate = useNavigate()
   const today = todayISO()
@@ -34,7 +43,8 @@ export function ConsolePage() {
         <span className="brand-mark"><ShieldCheck size={17} /></span>
         <div className="grow"><div className="brand-name">SchoolOS Admin</div><div className="brand-sub">Only for the SchoolOS team. Schools do not see this page.</div></div>
         <button className="btn" onClick={() => setChoice(resolved === 'dark' ? 'light' : 'dark')} aria-label={resolved === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>{resolved === 'dark' ? <Sun size={15} /> : <Moon size={15} />}</button>
-        <button className="btn" onClick={() => navigate('/')}><School size={15} /><span className="hide-sm">Open school dashboard</span></button>
+        <span className="small hide-sm" style={{ opacity: .75 }}>{account?.name}</span>
+        <button className="btn" onClick={() => { actions.signOut(); navigate('/', { replace: true }) }}><LogOut size={15} /><span className="hide-sm">Sign out</span></button>
       </header>
       <main className="console-body">
         <PageHead title="Clients, plans and modules" subtitle="Who our schools are, which plan each one is on, and which modules every plan includes." />
@@ -58,6 +68,7 @@ export function ConsolePage() {
 /* ---------- clients ---------- */
 function ClientsTab() {
   const { state } = useStore()
+  const open = useOpenSchool()
   const today = todayISO()
   const [q, setQ] = useState('')
   const [plan, setPlan] = useState('all')
@@ -91,7 +102,7 @@ function ClientsTab() {
                 <td className="num">{priceText(c, state.plans)}</td>
                 <td><Badge tone={STATUS_TONE[c.status]} dot>{c.status === 'Trial' ? 'Free trial' : c.status}</Badge></td>
                 <td className="hide-sm" style={{ whiteSpace: 'nowrap' }}>{fmtShort(c.renewsOn)}<div className="small faint">{relDay(c.renewsOn, today)}</div></td>
-                <td style={{ textAlign: 'right' }}><Button size="sm" onClick={e => { e.stopPropagation(); setManaging(c.id) }}>Manage</Button></td>
+                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}><Button size="sm" variant="ghost" onClick={e => { e.stopPropagation(); open(c.id) }}>Open<ArrowRight size={14} /></Button> <Button size="sm" onClick={e => { e.stopPropagation(); setManaging(c.id) }}>Manage</Button></td>
               </tr>
             )
           })}</tbody>
@@ -106,7 +117,7 @@ function ClientsTab() {
 function ManageClientModal({ id, onClose }: { id: string; onClose: () => void }) {
   const { state, actions } = useStore()
   const toast = useToast()
-  const navigate = useNavigate()
+  const open = useOpenSchool()
   const client = state.clients.find(c => c.id === id)
   if (!client) return null
   const plan = planOf(state.plans, client.plan)
@@ -126,7 +137,7 @@ function ManageClientModal({ id, onClose }: { id: string; onClose: () => void })
 
   return (
     <Modal wide title={client.name} description={`${client.city} · ${client.contact} · +91 ${client.phone}`} onClose={onClose}
-      footer={<>{id === DEMO_CLIENT && <Button icon={<School size={15} />} onClick={() => navigate('/')}>Open its dashboard</Button>}<Button variant="primary" onClick={onClose}>Done</Button></>}>
+      footer={<><Button icon={<School size={15} />} onClick={() => open(id)}>Open its dashboard</Button><Button variant="primary" onClick={onClose}>Done</Button></>}>
       <div className="stack">
         {wants && (
           <div className="banner tone-warn" style={{ flexWrap: 'wrap' }}>
@@ -165,36 +176,93 @@ function ManageClientModal({ id, onClose }: { id: string; onClose: () => void })
             })}
           </div>
         </div>
+        <SchoolAdmins client={client} />
       </div>
     </Modal>
+  )
+}
+
+/** The school admin logins of one client. The SchoolOS team creates them; the school admin does the rest. */
+function SchoolAdmins({ client }: { client: Client }) {
+  const { state, actions } = useStore()
+  const toast = useToast()
+  const admins = state.accounts.filter(a => a.kind === 'schooladmin' && a.clientId === client.id)
+  const others = state.accounts.filter(a => a.clientId === client.id && a.kind !== 'schooladmin')
+  const [adding, setAdding] = useState(false)
+  const [form, setForm] = useState({ name: '', email: '', password: DEMO_PASSWORD })
+  const [touched, setTouched] = useState(false)
+  const email = form.email.trim().toLowerCase()
+  const errors = { name: form.name.trim().length < 3 ? 'Enter the full name' : '', email: !EMAIL.test(email) ? 'Enter an email address' : state.accounts.some(a => a.email.toLowerCase() === email) ? 'Another login already uses this email' : '', password: form.password.length < 6 ? 'Use at least 6 characters' : '' }
+  const add = () => {
+    setTouched(true)
+    if (Object.values(errors).some(Boolean)) return
+    actions.addAccount({ name: form.name.trim(), email, password: form.password, kind: 'schooladmin', clientId: client.id })
+    toast(`${form.name.trim()} can now sign in as the admin of ${client.name}`)
+    setAdding(false); setForm({ name: '', email: '', password: DEMO_PASSWORD }); setTouched(false)
+  }
+  return (
+    <div>
+      <div className="row-between" style={{ marginBottom: 10 }}>
+        <div><div className="strong">School admin logins</div><div className="small faint">The school admin gives logins to staff and parents and sets their permissions. {others.length > 0 && `This school has ${others.length} staff and parent ${others.length === 1 ? 'login' : 'logins'}.`}</div></div>
+        {!adding && <Button size="sm" icon={<Plus size={14} />} onClick={() => setAdding(true)}>Add school admin</Button>}
+      </div>
+      <div className="mod-rows">
+        {admins.length === 0 && <div className="banner tone-warn">This school has no admin login yet, so nobody from the school can sign in.</div>}
+        {admins.map(a => (
+          <div key={a.id} className={`mod-row hue-indigo${a.active ? '' : ' off'}`}>
+            <span className="mod-icon sm"><KeyRound size={15} /></span>
+            <span className="grow"><span className="list-title" style={{ display: 'block' }}>{a.name}</span><span className="small faint">{a.email} · {a.lastLogin ? `signed in ${timeAgo(a.lastLogin)}` : 'not signed in yet'}</span></span>
+            <Switch checked={a.active} onChange={v => { actions.updateAccount(a.id, { active: v }); toast(`${a.name} ${v ? 'can sign in again' : 'can no longer sign in'}`, { tone: v ? 'good' : 'warn' }) }} label={`Login of ${a.name}`} />
+          </div>
+        ))}
+      </div>
+      {adding && (
+        <div className="access-add">
+          <div className="form-grid">
+            <Field label="Full name" error={touched ? errors.name : ''}><input className="input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder={client.contact} /></Field>
+            <Field label="Email" error={touched ? errors.email : ''}><input className="input" type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder={`admin2@${schoolSlug(client.name)}.test`} /></Field>
+            <Field label="First password" error={touched ? errors.password : ''}><input className="input" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} /></Field>
+          </div>
+          <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}><Button size="sm" onClick={() => setAdding(false)}>Cancel</Button><Button size="sm" variant="primary" onClick={add}>Add admin</Button></div>
+        </div>
+      )}
+    </div>
   )
 }
 
 function AddClientModal({ onClose }: { onClose: () => void }) {
   const { state, actions } = useStore()
   const toast = useToast()
-  const [form, setForm] = useState({ name: '', city: '', contact: '', phone: '', plan: 'standard', students: '', status: 'Trial' as Client['status'], price: '' })
+  const [form, setForm] = useState({ name: '', city: '', contact: '', phone: '', plan: 'standard', students: '', status: 'Trial' as Client['status'], price: '', email: '', password: DEMO_PASSWORD })
   const [touched, setTouched] = useState(false)
   const plan = planOf(state.plans, form.plan)
   const digits = form.phone.replace(/\D/g, '')
-  const errors = { name: form.name.trim().length < 3 ? 'Enter the school name' : '', city: form.city.trim().length < 2 ? 'Enter the city' : '', phone: digits.length !== 10 ? 'Enter a 10-digit mobile number' : '' }
+  const email = form.email.trim().toLowerCase()
+  const errors = {
+    name: form.name.trim().length < 3 ? 'Enter the school name' : '', city: form.city.trim().length < 2 ? 'Enter the city' : '', phone: digits.length !== 10 ? 'Enter a 10-digit mobile number' : '',
+    contact: form.contact.trim().length < 3 ? 'Enter who will run SchoolOS at the school' : '',
+    email: !EMAIL.test(email) ? 'Enter an email address' : state.accounts.some(a => a.email.toLowerCase() === email) ? 'Another login already uses this email' : '',
+    password: form.password.length < 6 ? 'Use at least 6 characters' : '',
+  }
   const save = () => {
     setTouched(true)
     if (Object.values(errors).some(Boolean)) return
-    actions.addClient({ name: form.name.trim(), city: form.city.trim(), contact: form.contact.trim() || 'Not added yet', phone: `${digits.slice(0, 5)} ${digits.slice(5)}`, plan: form.plan, students: Number(form.students) || 0, status: form.status, price: plan.custom ? Number(form.price) || 0 : undefined })
-    toast(`${form.name.trim()} added on the ${plan.name} plan`)
+    actions.addClient({ name: form.name.trim(), city: form.city.trim(), contact: form.contact.trim(), phone: `${digits.slice(0, 5)} ${digits.slice(5)}`, plan: form.plan, students: Number(form.students) || 0, status: form.status, price: plan.custom ? Number(form.price) || 0 : undefined }, { name: form.contact.trim(), email, password: form.password })
+    toast(`${form.name.trim()} added on the ${plan.name} plan. ${form.contact.trim()} can sign in as its school admin.`)
     onClose()
   }
   return (
-    <Modal title="Add a client school" description="The school gets its own dashboard with the modules of the plan you pick." onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save}>Add client</Button></>}>
+    <Modal title="Add a client school" description="The school gets its own dashboard with the modules of the plan you pick, and a school admin login." onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save}>Add client</Button></>}>
       <div className="form-grid">
         <Field label="School name" span error={touched ? errors.name : ''}><input className="input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="e.g. St. Mary’s Convent School" /></Field>
         <Field label="City" error={touched ? errors.city : ''}><input className="input" value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} placeholder="e.g. Kota" /></Field>
         <Field label="Number of students"><input className="input num" inputMode="numeric" value={form.students} onChange={e => setForm({ ...form, students: e.target.value.replace(/[^\d]/g, '') })} placeholder="e.g. 450" /></Field>
-        <Field label="Contact person"><input className="input" value={form.contact} onChange={e => setForm({ ...form, contact: e.target.value })} placeholder="Principal or owner" /></Field>
+        <Field label="School admin (contact person)" error={touched ? errors.contact : ''}><input className="input" value={form.contact} onChange={e => setForm({ ...form, contact: e.target.value })} placeholder="Principal or owner" /></Field>
         <Field label="Mobile number" error={touched ? errors.phone : ''}><input className="input" inputMode="numeric" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="98765 43210" /></Field>
         <Field label="Plan"><select className="select" value={form.plan} onChange={e => setForm({ ...form, plan: e.target.value })}>{state.plans.map(p => <option key={p.id} value={p.id}>{p.name}{p.custom ? ' · custom price' : ` · ${rupees(p.monthly)} a month`}</option>)}</select></Field>
         <Field label="Start as"><select className="select" value={form.status} onChange={e => setForm({ ...form, status: e.target.value as Client['status'] })}><option value="Trial">Free trial</option><option value="Active">Active (paying)</option></select></Field>
+        <Field label="School admin's login email" error={touched ? errors.email : ''} hint="They sign in with this, then add staff and parents"><input className="input" type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder={form.name.trim() ? `admin@${schoolSlug(form.name) || 'school'}.test` : 'admin@school.test'} /></Field>
+        <Field label="First password" error={touched ? errors.password : ''} hint="Share it with the school admin"><input className="input" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} /></Field>
         {plan.custom && <Field label="Agreed price per month (₹)" span><input className="input num" inputMode="numeric" value={form.price} onChange={e => setForm({ ...form, price: e.target.value.replace(/[^\d]/g, '') })} placeholder="e.g. 24000" /></Field>}
       </div>
     </Modal>

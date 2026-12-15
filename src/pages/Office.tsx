@@ -6,11 +6,11 @@ import {
 } from 'lucide-react'
 import { Avatar, Badge, Button, Card, Empty, Field, HBars, Kpi, Modal, PageHead, SearchInput, Segmented, Tabs, Who, type Hue } from '../components/ui'
 import {
-  BOOK_CATEGORIES, CERT_KINDS, EXPENSE_CATEGORIES, GRADES, LEAVE_KINDS, PAY_MODES, SCHOOL, SECTIONS, VISIT_PURPOSES, addDays, booksOut, classKey, diffDays, downloadCSV,
+  BOOK_CATEGORIES, CERT_KINDS, EXPENSE_CATEGORIES, GRADES, LEAVE_KINDS, PAY_MODES, SECTIONS, VISIT_PURPOSES, addDays, booksOut, classKey, diffDays, downloadCSV,
   fmtDate, fmtShort, fmtTime, iso, monthKey, monthLabel, num, outstanding, relDay, rupees, rupeesShort, salaryOf, subjectsFor, teacherOf, todayISO,
   type BookIssue, type Certificate, type GatePass, type Student, type Tone,
 } from '../lib/data'
-import { useModules } from '../lib/modules'
+import { useModules, useSchool } from '../lib/modules'
 import { useStore, useToast } from '../lib/store'
 
 const ALL_KEYS = GRADES.flatMap(g => SECTIONS.map(s => `${g}-${s}`))
@@ -336,6 +336,7 @@ function IssueCertModal({ kind: first, onClose, onDone }: { kind: string; onClos
 }
 
 function CertificateModal({ cert, onClose }: { cert: Certificate; onClose: () => void }) {
+  const SCHOOL = useSchool()
   const { state } = useStore()
   const toast = useToast()
   const s = state.students.find(x => x.id === cert.studentId)
@@ -516,6 +517,7 @@ function GatePassForm({ onClose, onDone }: { onClose: () => void; onDone: (g: Ga
 }
 
 function GatePassSlip({ pass, onClose }: { pass: GatePass; onClose: () => void }) {
+  const SCHOOL = useSchool()
   const { state } = useStore()
   const s: Student | undefined = state.students.find(x => x.id === pass.studentId)
   if (!s) return null
